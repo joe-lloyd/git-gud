@@ -300,8 +300,8 @@ function diffViewFlags(opts: DiffViewOpts): string[] {
 export interface FileChange {
   path: string;
   status: string;
-  additions?: number;
-  deletions?: number;
+  add?: number;
+  del?: number;
 }
 
 export interface RepoStatus {
@@ -663,26 +663,16 @@ export class GitService {
       this.getBrokenHooksPath(),
     ]);
 
-    // Fetch line numbers
-    const parseNumstat = (raw: string) => {
-      const stats: Record<string, { add: number; del: number }> = {};
-      for (const line of raw.trim().split("\n").filter(Boolean)) {
-        const [a, d, p] = line.split(/\t+/);
-        stats[p] = { add: parseInt(a) || 0, del: parseInt(d) || 0 };
-      }
-      return stats;
-    };
-
     const isChanged = (code: string) => Boolean(code) && code !== " " && code !== "?";
     const hasStaged = status.files.some((f) => isChanged(f.index));
     const hasUnstaged = status.files.some((f) => isChanged(f.working_dir));
 
-    let stagedStats: Record<string, { add: number; del: number }> = {};
-    let unstagedStats: Record<string, { add: number; del: number }> = {};
+    let stagedStats: LineCounts = new Map();
+    let unstagedStats: LineCounts = new Map();
     try {
       const [stagedRaw, unstagedRaw] = await Promise.all([
-        hasStaged ? this.git.raw(["diff", "--cached", "--numstat"]) : "",
-        hasUnstaged ? this.git.raw(["diff", "--numstat"]) : "",
+        hasStaged ? this.git.raw(["diff", "--cached", "--numstat", "-z"]) : "",
+        hasUnstaged ? this.git.raw(["diff", "--numstat", "-z"]) : "",
       ]);
       stagedStats = parseNumstat(stagedRaw);
       unstagedStats = parseNumstat(unstagedRaw);
@@ -698,16 +688,14 @@ export class GitService {
         staged.push({
           path: file.path,
           status: file.index,
-          additions: stagedStats[file.path]?.add,
-          deletions: stagedStats[file.path]?.del,
+          ...stagedStats.get(file.path),
         });
       }
       if (isChanged(file.working_dir)) {
         unstaged.push({
           path: file.path,
           status: file.working_dir,
-          additions: unstagedStats[file.path]?.add,
-          deletions: unstagedStats[file.path]?.del,
+          ...unstagedStats.get(file.path),
         });
       }
     }
@@ -2705,6 +2693,25 @@ export class GitService {
     }
     return { success: true, autoFixed: stashes.length > 0, steps, stashKept, conflict };
   }
+}
+
+// ── Line counts ───────────────────────────────────────────────────────────────
+type LineCounts = Map<string, { add: number; del: number }>;
+
+// `git diff --numstat -z`: "add\tdel\tpath\0", and for a rename
+// "add\tdel\t\0old\0new\0". Without -z a rename reads "old => new" and a
+// non-ASCII path is quoted, so neither matches the path git status gives.
+// Binary files count as "-".
+function parseNumstat(raw: string): LineCounts {
+  const counts: LineCounts = new Map();
+  const fields = raw.split("\0");
+  for (let i = 0; i < fields.length; i++) {
+    const m = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(fields[i]);
+    if (!m) continue;
+    const path = m[3] || fields[(i += 2)];
+    counts.set(path, { add: Number(m[1]) || 0, del: Number(m[2]) || 0 });
+  }
+  return counts;
 }
 
 // ── Conflict state ────────────────────────────────────────────────────────────
