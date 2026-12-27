@@ -1,6 +1,7 @@
 import * as http from "http";
 import * as https from "https";
 import { URL } from "url";
+import { gzip } from "zlib";
 import {
   MAX_BODY_BYTES,
   PORT_SEARCH_SPAN,
@@ -26,6 +27,8 @@ import {
 } from "./peer-protocol";
 import type { PairedDevice } from "./peer-store";
 import type { ForgeRpcHandler } from "./forge/forge-host";
+
+const GZIP_MIN_BYTES = 1024; // below this the headers eat the saving
 
 // Host side of a peer connection: a Node https server (self-signed cert from
 // peer-tls.ts, pinned by clients at pairing) that lets paired
@@ -191,8 +194,10 @@ export class PeerServer {
   broadcastActivity(repoPath: string, record: unknown): void {
     if (this.clients.size === 0) return;
     const frame = encodeSseEvent({ type: "activity", record });
+    // A phone lists the command only. The output can be 200 KB per command.
+    const phoneFrame = encodeSseEvent({ type: "activity", record: { ...(record as object), output: "" } });
     for (const c of this.clients) {
-      if (c.repos.has(repoPath)) this.write(c, frame);
+      if (c.repos.has(repoPath)) this.write(c, c.device.kind === "companion" ? phoneFrame : frame);
     }
   }
 
@@ -424,12 +429,16 @@ export class PeerServer {
   }
 
   private json(res: http.ServerResponse, status: number, body: unknown): void {
-    const data = JSON.stringify(body);
-    res.writeHead(status, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Content-Length": Buffer.byteLength(data),
-    });
-    res.end(data);
+    const data = Buffer.from(JSON.stringify(body));
+    const send = (payload: Buffer, encoding: http.OutgoingHttpHeaders) => {
+      if (res.destroyed) return;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": payload.length, ...encoding });
+      res.end(payload);
+    };
+    // Phones ask for gzip on their own (OkHttp, URLSession) and often sit
+    // behind a relay or a mobile network. A log shrinks to about a fifth.
+    if (data.length < GZIP_MIN_BYTES || !/\bgzip\b/.test(String(res.req.headers["accept-encoding"] ?? ""))) return send(data, {});
+    gzip(data, (err, packed) => (err ? send(data, {}) : send(packed, { "Content-Encoding": "gzip" })));
   }
 
   private readJson(req: http.IncomingMessage): Promise<unknown | null> {
