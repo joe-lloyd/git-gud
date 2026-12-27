@@ -21,6 +21,8 @@ import {
 } from "../../lib/refFilter";
 import { Icon } from "../Icons/Icon";
 import { ShaChip } from "../CopyButton/ShaChip";
+import { useDevicePixelRatio } from "../../hooks/useDevicePixelRatio";
+import { useMinuteTick } from "../../hooks/useMinuteTick";
 import "./GraphView.css";
 
 // Above this commit count, lay the graph out in a Web Worker so a huge history
@@ -99,7 +101,12 @@ interface GraphViewProps {
   searchMatches?: Set<string> | null;
 }
 
-export const GraphView: React.FC<GraphViewProps> = ({
+// Constants, not inline defaults: a new `[]` per render would re-run the layout
+// effect, which sets state and renders again without end.
+const NO_STASHES: StashInfo[] = [];
+const NO_BRANCHES: Set<string> = new Set();
+
+export const GraphView: React.FC<GraphViewProps> = React.memo(({
   commits,
   selectedSha,
   selectedShas,
@@ -109,9 +116,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
   onContextMenu,
   onRefContextMenu,
   onRefDrop,
-  worktreeBranches = new Set(),
+  worktreeBranches = NO_BRANCHES,
   remoteNames,
-  stashes = [],
+  stashes = NO_STASHES,
   refVisibility = DEFAULT_REF_VISIBILITY,
 }) => {
   // Collapsing the column to 0 shifts the canvas + every row in lockstep,
@@ -119,7 +126,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const refsW = refsColumnHidden(refVisibility) ? 0 : REFS_W;
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  // The first visible row, not the raw offset: the canvas and the rows scroll
+  // natively, so nothing needs to render until a different row comes in.
+  const [firstRow, setFirstRow] = useState(0);
   const [viewHeight, setViewHeight] = useState(600);
 
   // Stash SHA lookup — drives the diamond node + dashed parent links, and tells
@@ -164,10 +173,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const totalHeight = commits.length * ROW_H;
 
   // Visible row range with overscan
-  const startRow = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
+  const startRow = Math.max(0, firstRow - OVERSCAN);
   const endRow = Math.min(
     nodes.length - 1,
-    Math.ceil((scrollTop + viewHeight) / ROW_H) + OVERSCAN,
+    firstRow + Math.ceil(viewHeight / ROW_H) + 1 + OVERSCAN,
   );
 
   // sha → row index, used to scroll the selected commit into view when a
@@ -216,13 +225,15 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const windowTop = startRow * ROW_H;
   const windowH = Math.max(0, (endRow - startRow + 1) * ROW_H);
 
+  const dpr = useDevicePixelRatio();
+  useMinuteTick(); // keeps the rows' relative dates current
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
     const W = graphWidth;
     const H = windowH;
     const st = windowTop;
@@ -381,7 +392,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       }
     }
     ctx.globalAlpha = 1;
-  }, [nodes, windowTop, windowH, graphWidth, selectedSha, selectedShas, stashShaSet, searchMatches]);
+  }, [nodes, windowTop, windowH, graphWidth, selectedSha, selectedShas, stashShaSet, searchMatches, dpr]);
 
   // Repaint whenever the row window, data, or selection changes (anything in
   // `draw`'s deps). No per-scroll repaint is needed for alignment — the canvas
@@ -399,7 +410,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
   }, [draw]);
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    setScrollTop(e.currentTarget.scrollTop);
+    setFirstRow(Math.floor(e.currentTarget.scrollTop / ROW_H));
   }, []);
 
   // Keyboard: clicking into the graph focuses the scroller (rows themselves
@@ -481,6 +492,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   isDim={!!searchMatches && !searchMatches.has(node.commit.sha)}
                   isStash={stashShaSet.has(node.commit.sha)}
                   isPseudo={node.commit.sha === WORKTREE_SHA}
+                  dateLabel={formatRelativeDate(node.commit.date)}
                   onSelect={onSelectCommit}
                   onContextMenu={onContextMenu}
                   onRefContextMenu={onRefContextMenu}
@@ -500,7 +512,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
       </div>
     </div>
   );
-};
+});
+
+GraphView.displayName = "GraphView";
 
 // ── Commit Row (pure DOM, crisp text at any DPR) ──────────────────────────────
 
@@ -510,6 +524,8 @@ interface CommitRowProps {
   isDim?: boolean;
   isStash: boolean;
   isPseudo: boolean;
+  /** Passed in so a row re-renders when its "5m ago" changes, and only then. */
+  dateLabel: string;
   onSelect: (sha: string, mods?: SelectModifiers) => void;
   onContextMenu?: (e: React.MouseEvent, sha: string) => void;
   onRefContextMenu?: (e: React.MouseEvent, ref: string, kind: 'local' | 'remote' | 'tag') => void;
@@ -523,7 +539,7 @@ interface CommitRowProps {
 }
 
 const CommitRow: React.FC<CommitRowProps> = React.memo(
-  ({ node, isSelected, isDim = false, isStash, isPseudo, onSelect, onContextMenu, onRefContextMenu, onRefDrop, worktreeBranches, remoteNames, graphWidth, refVisibility, refsWidth }) => {
+  ({ node, isSelected, isDim = false, isStash, isPseudo, dateLabel, onSelect, onContextMenu, onRefContextMenu, onRefDrop, worktreeBranches, remoteNames, graphWidth, refVisibility, refsWidth }) => {
     const { commit } = node;
     const groups = useMemo(
       () => isPseudo ? [] : filterRefGroups(groupRefs(commit.refs, worktreeBranches, remoteNames), refVisibility),
@@ -573,7 +589,7 @@ const CommitRow: React.FC<CommitRowProps> = React.memo(
         </span>
 
         {/* Date */}
-        <span className="cr-date">{isPseudo ? "" : formatRelativeDate(commit.date)}</span>
+        <span className="cr-date">{isPseudo ? "" : dateLabel}</span>
 
         {/* SHA */}
         <span className="cr-sha mono">

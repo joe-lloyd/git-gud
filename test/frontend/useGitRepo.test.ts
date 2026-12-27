@@ -1,5 +1,5 @@
 import { renderHook, act } from '@testing-library/react'
-import { vi, expect, describe, it, beforeEach } from 'vitest'
+import { vi, expect, describe, it, beforeEach, afterEach } from 'vitest'
 import { useGitRepo } from '../../src/renderer/hooks/useGitRepo'
 
 declare global {
@@ -84,6 +84,33 @@ describe('useGitRepo Hook', () => {
     expect(window.gitApi.getLog).toHaveBeenCalledTimes(2) 
   })
   
+})
+
+describe('refresh', () => {
+  const status = (branch: string) => ({ staged: [], unstaged: [], untracked: ['a.txt'], branch, ahead: 0, behind: 0, inBisect: false })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(window.gitApi.openPath).mockResolvedValue(true)
+    vi.mocked(window.gitApi.getBranches).mockImplementation(async () => ({ local: [{ name: 'main', current: true, sha: '123' }], remote: [] }))
+    vi.mocked(window.gitApi.getStatus).mockImplementation(async () => status('main'))
+  })
+  afterEach(() => { vi.mocked(window.gitApi.getStatus).mockResolvedValue(null) })
+
+  it('keeps the identity of what did not change and takes over what did', async () => {
+    const { result } = renderHook(() => useGitRepo())
+    await act(async () => { await result.current.methods.loadRepo('/mock/path') })
+    const before = result.current
+
+    await act(async () => { await result.current.methods.refresh() })
+    expect(result.current.status).toBe(before.status)
+    expect(result.current.branches).toBe(before.branches)
+
+    vi.mocked(window.gitApi.getStatus).mockImplementation(async () => status('topic'))
+    await act(async () => { await result.current.methods.refresh() })
+    expect(result.current.status?.branch).toBe('topic')
+    expect(result.current.branches).toBe(before.branches)
+  })
 })
 
 describe('single-tab worktrees', () => {

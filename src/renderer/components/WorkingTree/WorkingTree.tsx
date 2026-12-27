@@ -1,7 +1,8 @@
-import React, { useState, useCallback, useRef } from 'react'
+import React, { useState, useCallback, useMemo, useRef } from 'react'
 import type { RepoStatus, FileChange } from '../../../preload/index'
 import { ConfirmModal } from '../AppAux/AuxComponents'
 import { Icon } from '../Icons/Icon'
+import { useStableCallback } from '../../hooks/useStableCallback'
 import './WorkingTree.css'
 
 interface WorkingTreeProps {
@@ -130,8 +131,7 @@ export const WorkingTree: React.FC<WorkingTreeProps> = ({ repoPath, status, onRe
         setNoVerify(false); setSignoff(false)
         setAmend(false)
         setDraftBeforeAmend({ subject: '', body: '' })
-        onRefresh()
-        onCommitted()
+        onCommitted() // refreshes too
       } else setError(result.error ?? 'Commit failed')
     } finally { setCommitting(false) }
   }
@@ -167,11 +167,11 @@ export const WorkingTree: React.FC<WorkingTreeProps> = ({ repoPath, status, onRe
 
   // Flatten the three lists into one sequence the keyboard handler can walk.
   // Each entry knows its source so Space/d can apply the right git op.
-  type Row = { key: string; file: FileChange; staged: boolean; isUntracked: boolean }
-  const rows: Row[] = []
-  status?.unstaged.forEach((f) => rows.push({ key: `u:${f.path}`, file: f, staged: false, isUntracked: false }))
-  status?.untracked.forEach((p) => rows.push({ key: `t:${p}`, file: { path: p, status: '?' }, staged: false, isUntracked: true }))
-  status?.staged.forEach((f) => rows.push({ key: `s:${f.path}`, file: f, staged: true, isUntracked: false }))
+  const rows = useMemo<Row[]>(() => [
+    ...(status?.unstaged ?? []).map((f) => ({ key: `u:${f.path}`, file: f, staged: false, isUntracked: false })),
+    ...(status?.untracked ?? []).map((p) => ({ key: `t:${p}`, file: { path: p, status: '?' }, staged: false, isUntracked: true })),
+    ...(status?.staged ?? []).map((f) => ({ key: `s:${f.path}`, file: f, staged: true, isUntracked: false })),
+  ], [status])
 
   // Discard reverts the working tree (and index if staged) back to HEAD for
   // that file; untracked files are deleted. Destructive, so it routes through
@@ -289,9 +289,29 @@ export const WorkingTree: React.FC<WorkingTreeProps> = ({ repoPath, status, onRe
     if (e.key === 'Enter')     { e.preventDefault(); onSelectDiff(cur.file.path, cur.staged); return }
   }, [rows, focusedIdx, selAnchor, onSelectDiff])
 
-  const statusLabel: Record<string, string> = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', '?': 'Untracked' }
-  const statusColor: Record<string, string> = {
-    M: '#f6ad55', A: '#68d391', D: '#fc8181', R: '#b794f4', '?': '#68d391',
+  // Same identity on every render, so typing a commit message leaves the
+  // memoized file rows alone.
+  const onRowAction = useStableCallback((row: Row) => (row.staged ? handleUnstage([row.file.path]) : handleStage([row.file.path])))
+  const onRowDiscard = useStableCallback(handleDiscard)
+  const onRowSelect = useStableCallback(handleRowClick)
+  const setRowRef = useCallback((idx: number, el: HTMLButtonElement | null) => { rowRefs.current[idx] = el }, [])
+
+  const renderRow = (r: Row, idx: number) => {
+    const multiSelected = selectedKeys.has(r.key)
+    return (
+      <FileRow
+        key={r.key}
+        row={r}
+        idx={idx}
+        setRef={setRowRef}
+        focused={focusedIdx === idx}
+        multiSelected={multiSelected}
+        discardCount={selectedKeys.size > 1 && multiSelected ? selectedKeys.size : 1}
+        onAction={onRowAction}
+        onDiscard={onRowDiscard}
+        onSelect={onRowSelect}
+      />
+    )
   }
 
   rowRefs.current.length = rows.length
@@ -321,23 +341,7 @@ export const WorkingTree: React.FC<WorkingTreeProps> = ({ repoPath, status, onRe
         <div className="wt-files">
           {loading && <div className="wt-loading">Loading…</div>}
           {unstagedCount === 0 && !loading && <div className="wt-empty">Working tree clean</div>}
-          {rows.map((r, idx) => !r.staged ? (
-            <FileRow
-              key={r.key}
-              file={r.file}
-              rowRef={(el) => { rowRefs.current[idx] = el }}
-              focused={focusedIdx === idx}
-              statusCode={r.file.status}
-              label={statusLabel[r.file.status] ?? (r.isUntracked ? 'Untracked' : 'Unknown')}
-              color={statusColor[r.file.status] ?? (r.isUntracked ? '#68d391' : '#8b949e')}
-              action="stage"
-              multiSelected={selectedKeys.has(r.key)}
-              discardCount={selectedKeys.size > 1 && selectedKeys.has(r.key) ? selectedKeys.size : 1}
-              onAction={() => handleStage([r.file.path])}
-              onDiscard={() => handleDiscard(r)}
-              onSelect={(e) => handleRowClick(idx, e)}
-            />
-          ) : null)}
+          {rows.map((r, idx) => (r.staged ? null : renderRow(r, idx)))}
         </div>
       </div>
 
@@ -361,21 +365,7 @@ export const WorkingTree: React.FC<WorkingTreeProps> = ({ repoPath, status, onRe
         </div>
         <div className="wt-files">
           {stagedCount === 0 && !loading && <div className="wt-empty">Nothing staged</div>}
-          {rows.map((r, idx) => r.staged ? (
-            <FileRow
-              key={r.key}
-              file={r.file}
-              rowRef={(el) => { rowRefs.current[idx] = el }}
-              focused={focusedIdx === idx}
-              statusCode={r.file.status} label={statusLabel[r.file.status] ?? 'Unknown'} color={statusColor[r.file.status] ?? '#8b949e'}
-              action="unstage"
-              multiSelected={selectedKeys.has(r.key)}
-              discardCount={selectedKeys.size > 1 && selectedKeys.has(r.key) ? selectedKeys.size : 1}
-              onAction={() => handleUnstage([r.file.path])}
-              onDiscard={() => handleDiscard(r)}
-              onSelect={(e) => handleRowClick(idx, e)}
-            />
-          ) : null)}
+          {rows.map((r, idx) => (r.staged ? renderRow(r, idx) : null))}
         </div>
       </div>
 
@@ -499,29 +489,37 @@ export const WorkingTree: React.FC<WorkingTreeProps> = ({ repoPath, status, onRe
 
 // ── FileRow ───────────────────────────────────────────────────────────────────
 
-function FileRow({ file, statusCode, label, color, action, onAction, onDiscard, focused, multiSelected, discardCount = 1, onSelect, rowRef }: {
-  file: FileChange
-  statusCode: string
-  label: string
-  color: string
-  action: 'stage' | 'unstage'
-  onAction: () => void
-  onDiscard: () => void
-  focused?: boolean
-  multiSelected?: boolean
+type Row = { key: string; file: FileChange; staged: boolean; isUntracked: boolean }
+
+const STATUS_LABEL: Record<string, string> = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', '?': 'Untracked' }
+const STATUS_COLOR: Record<string, string> = {
+  M: '#f6ad55', A: '#68d391', D: '#fc8181', R: '#b794f4', '?': '#68d391',
+}
+
+interface FileRowProps {
+  row: Row
+  idx: number
+  focused: boolean
+  multiSelected: boolean
   // >1 when this row is part of a multi-selection — discard applies to all.
-  discardCount?: number
-  onSelect: (e: React.MouseEvent) => void
-  rowRef?: (el: HTMLButtonElement | null) => void
-}) {
+  discardCount: number
+  onAction: (row: Row) => void
+  onDiscard: (row: Row) => void
+  onSelect: (idx: number, e: React.MouseEvent) => void
+  setRef: (idx: number, el: HTMLButtonElement | null) => void
+}
+
+const FileRow: React.FC<FileRowProps> = React.memo(({ row, idx, focused, multiSelected, discardCount, onAction, onDiscard, onSelect, setRef }) => {
+  const { file, staged } = row
+  const rowRef = useCallback((el: HTMLButtonElement | null) => setRef(idx, el), [setRef, idx])
   return (
     <button
       ref={rowRef}
       type="button"
       className={`wt-file-row ${focused ? 'selected' : ''} ${multiSelected ? 'multi' : ''}`}
-      onClick={onSelect}
+      onClick={(e) => onSelect(idx, e)}
     >
-      <FileStatusIcon status={statusCode} color={color} label={label} />
+      <FileStatusIcon status={file.status} color={STATUS_COLOR[file.status] ?? '#8b949e'} label={STATUS_LABEL[file.status] ?? 'Unknown'} />
       <span className="wt-file-path" title={file.path}><bdi>{file.path}</bdi></span>
 
       {(typeof file.add === 'number' || typeof file.del === 'number') && (
@@ -535,7 +533,7 @@ function FileRow({ file, statusCode, label, color, action, onAction, onDiscard, 
         className="wt-file-action wt-file-discard"
         role="button"
         tabIndex={-1}
-        onClick={(e) => { e.stopPropagation(); onDiscard() }}
+        onClick={(e) => { e.stopPropagation(); onDiscard(row) }}
         title={discardCount > 1 ? `Discard ${discardCount} selected files` : 'Discard'}
       >
         <Icon name="x" size={12} />
@@ -544,14 +542,15 @@ function FileRow({ file, statusCode, label, color, action, onAction, onDiscard, 
         className="wt-file-action"
         role="button"
         tabIndex={-1}
-        onClick={(e) => { e.stopPropagation(); onAction() }}
-        title={action === 'stage' ? 'Stage' : 'Unstage'}
+        onClick={(e) => { e.stopPropagation(); onAction(row) }}
+        title={staged ? 'Unstage' : 'Stage'}
       >
-        <Icon name={action === 'stage' ? 'arrow-down' : 'arrow-up'} size={12} />
+        <Icon name={staged ? 'arrow-up' : 'arrow-down'} size={12} />
       </span>
     </button>
   )
-}
+})
+FileRow.displayName = 'FileRow'
 
 function FileStatusIcon({ status, color, label }: { status: string, color: string, label: string }) {
   let path = ''
