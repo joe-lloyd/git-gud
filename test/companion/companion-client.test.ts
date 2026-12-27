@@ -9,6 +9,7 @@ import { createHash, createHmac } from 'crypto'
 import { mkdtempSync, rmSync, writeFileSync, realpathSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { gunzipSync } from 'zlib'
 import simpleGit from 'simple-git'
 import { GitService } from '../../src/main/git-service'
 import { PeerServer, type PeerServerHost } from '../../src/main/peer-server'
@@ -135,12 +136,40 @@ describe('companion client ⇄ real host', () => {
     await expect(client.subscribePush(m, 'ExponentPushToken[pppppppppppppppp]', ['repo-changed'])).rejects.toBeInstanceOf(RpcError)
     pushEnabled = true
     expect(await client.subscribePush(m, 'ExponentPushToken[pppppppppppppppp]', ['repo-changed'])).toEqual({ subscribed: true })
-    const got: string[] = []
-    const close = client.events(m, [repo], (ev) => got.push(ev.type), () => {})
+    const got: string[] = [], records: unknown[] = []
+    const close = client.events(m, [repo], (ev) => { got.push(ev.type); if (ev.type === 'activity') records.push(ev.record) }, () => {})
     for (let i = 0; i < 100 && server.connectedDevices().length === 0; i++) await new Promise((r) => setTimeout(r, 20))
-    server.broadcastActivity(repo, { id: 'x', args: ['fetch'] })
+    server.broadcastActivity(repo, { id: 'x', args: ['fetch'], output: 'x'.repeat(200_000) })
     for (let i = 0; i < 100 && !got.includes('activity'); i++) await new Promise((r) => setTimeout(r, 20))
     close()
     expect(got).toContain('activity')
+    const opened: string[] = []
+    const watch = (who: string, machine: typeof m) => new Promise<void>((done) => {
+      const stop = client.events(machine, [repo], () => {}, () => done(), () => { opened.push(who); stop(); done() })
+    })
+    await watch('paired', m)
+    await watch('revoked', { ...m, token: '0'.repeat(64) })
+    expect(opened).toEqual(['paired'])
+    expect(records).toEqual([{ id: 'x', args: ['fetch'], output: '' }]) // a phone lists commands, not their output
+  })
+
+  it('compresses a log for a client that accepts gzip, and only for that one', async () => {
+    const m = (globalThis as any).__m
+    const g = simpleGit(repo)
+    for (let i = 0; i < 20; i++) await g.raw(['commit', '-q', '--allow-empty', '-m', `commit ${i}`])
+    const ask = (headers: Record<string, string>) => new Promise<{ encoding?: string; raw: Buffer }>((resolve, reject) => {
+      const req = https.request(`https://127.0.0.1:${port}/gitgud/rpc`, { method: 'POST', agent: false, rejectUnauthorized: false, headers: { Authorization: `Bearer ${m.token}`, ...headers } }, (res) => {
+        const parts: Buffer[] = []
+        res.on('data', (d: Buffer) => parts.push(d)); res.on('end', () => resolve({ encoding: res.headers['content-encoding'], raw: Buffer.concat(parts) }))
+      })
+      req.on('error', reject)
+      req.end(JSON.stringify({ id: '1', repoPath: repo, method: 'getLog', args: [50] }))
+    })
+    const plain = await ask({}), packed = await ask({ 'Accept-Encoding': 'gzip' })
+    expect(plain.encoding).toBeUndefined()
+    expect(packed.encoding).toBe('gzip')
+    expect(gunzipSync(packed.raw).equals(plain.raw)).toBe(true)
+    expect(JSON.parse(plain.raw.toString()).result[0].message).toBe('commit 19')
+    expect(packed.raw.length).toBeLessThan(plain.raw.length / 2)
   })
 })

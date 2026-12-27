@@ -41,6 +41,7 @@ export class RpcError extends Error {
 }
 
 const PROBE_TIMEOUT = 5_000
+const PROBE_HEAD_START = 500
 const RPC_TIMEOUT = 60_000
 
 export function newSelf(name: string): Self { return { peerId: randomHex(16), name } }
@@ -62,13 +63,32 @@ export class PeerClient {
     return info
   }
 
-  // Try each address until one answers; returns the address + info.
-  async probeAny(addresses: Address[], fingerprint: string): Promise<{ address: Address; info: PeerInfo }> {
-    let last: unknown = null
-    for (const address of addresses) {
-      try { return { address, info: await this.probe(address, fingerprint) } } catch (e) { last = e; if ((e as RpcError).code === 'tls') throw e }
-    }
-    throw last ?? new RpcError('No address answered', 'network')
+  // The first address to answer wins. Each one gets a head start on those after
+  // it, so a direct route still beats the relay, but a dead one costs half a
+  // second and not its whole timeout. A wrong certificate stops the search.
+  probeAny(addresses: Address[], fingerprint: string): Promise<{ address: Address; info: PeerInfo }> {
+    return new Promise((resolve, reject) => {
+      let next = 0, open = 0, done = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const finish = (settle: () => void) => { if (done) return; done = true; clearTimeout(timer); settle() }
+      const tryNext = () => {
+        clearTimeout(timer)
+        if (done || next >= addresses.length) return
+        const address = addresses[next++]
+        open++
+        timer = setTimeout(tryNext, PROBE_HEAD_START)
+        this.probe(address, fingerprint).then(
+          (info) => finish(() => resolve({ address, info })),
+          (e) => {
+            open--
+            if ((e as RpcError).code === 'tls') finish(() => reject(e))
+            else if (next < addresses.length) tryNext()
+            else if (open === 0) finish(() => reject(e))
+          },
+        )
+      }
+      if (addresses.length) tryNext(); else reject(new RpcError('No address answered', 'network'))
+    })
   }
 
   async pair(a: Address, fingerprint: string, code: string): Promise<{ token: string; peer: PeerInfo; readOnly: boolean }> {
@@ -128,12 +148,15 @@ export class PeerClient {
   forgeListCommits(m: Machine, ref: PullRef): Promise<PullCommit[]> { return this.forge(m, '__forgeListCommits', [ref], parsePullCommits) }
 
   // Foreground-only event stream for one or more repos.
-  events(m: Machine, repos: string[], onEvent: (ev: PeerEvent) => void, onClose: (err?: Error) => void): () => void {
+  // `onOpen` fires on the host's greeting (":ok"), sent at once on every stream.
+  // A refusal is a JSON body on the same connection and is not an open stream.
+  events(m: Machine, repos: string[], onEvent: (ev: PeerEvent) => void, onClose: (err?: Error) => void, onOpen?: () => void): () => void {
     const a = m.lastGood ?? m.addresses[0]
     const parser = new SseParser()
+    let greeted = false
     return this.t.stream(`${this.base(a)}/events?repos=${repos.map(encodeURIComponent).join(',')}`, {
       headers: { Authorization: `Bearer ${m.token}` }, fingerprint: m.fingerprint, ...this.hop(a),
-      onChunk: (text) => { for (const ev of parser.feed(text)) onEvent(ev) },
+      onChunk: (text) => { if (!greeted && /^(:|data:)/.test(text)) { greeted = true; onOpen?.() } for (const ev of parser.feed(text)) onEvent(ev) },
       onClose,
     })
   }
@@ -163,6 +186,18 @@ export function withRelay(addresses: Address[], route: string | undefined, peerI
   const had = addresses.find((a) => a.relay)
   if (had && had.relay!.host === relay.relay!.host && had.relay!.port === relay.relay!.port) return null
   return [...rest, relay]
+}
+
+/** What a probe taught us about a stored machine, or null when nothing changed. */
+export function machinePatch(m: Machine, address: Address, info: PeerInfo): Partial<Machine> | null {
+  const patch: Partial<Machine> = {}
+  if (address.host !== m.lastGood?.host || address.port !== m.lastGood?.port) patch.lastGood = address
+  // A forge can be configured (or removed) on the host at any time.
+  const features = info.features ?? []
+  if (JSON.stringify(features) !== JSON.stringify(m.features ?? [])) patch.features = features
+  const addresses = withRelay(m.addresses, info.relay, m.peerId)
+  if (addresses) patch.addresses = addresses
+  return Object.keys(patch).length ? patch : null
 }
 
 export function machineFromPairing(qr: { host: string; port: number; fingerprint: string; alts?: string[]; name?: string; relay?: string }, peer: PeerInfo, token: string, readOnly: boolean): Machine {
