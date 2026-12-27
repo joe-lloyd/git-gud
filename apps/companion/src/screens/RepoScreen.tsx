@@ -1,20 +1,21 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Alert, AppState, FlatList, Pressable, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { PeerEvent } from '@gitgud/peer-protocol'
-import { Badge, Button, Card, Empty, Hint, Loading, Mono, Screen, Title } from '../ui/atoms'
+import { Badge, Button, Empty, Loading, Mono, Screen } from '../ui/atoms'
 import { theme } from '../ui/theme'
 import { useAppState } from '../state/AppState'
+import { keepIfEqual } from '../state/keepIfEqual'
 import type { LogRow } from '../net/lanes'
+import { liveStream } from '../net/liveStream'
 import type { RootStack } from '../navigation'
-import { CommitGraph, type FileChange as CommitFile } from '../ui/Graph'
+import { CommitGraph, type FileChange } from '../ui/Graph'
+import { WorkingTree, type RepoStatus } from '../ui/WorkingTree'
 
 type Tab = 'graph' | 'tree' | 'activity'
-type FileChange = { path: string; status?: string; add?: number; del?: number }
-type RepoStatus = { branch: string; ahead: number; behind: number; staged: FileChange[]; unstaged: FileChange[]; untracked: string[] }
 
 // One repository: commit graph (lanes), working tree, live activity. The SSE
-// stream is open only while this screen is mounted (foreground).
+// stream is open only while this screen is mounted and the app is in front.
 export const RepoScreen: React.FC<NativeStackScreenProps<RootStack, 'Repo'>> = ({ navigation, route }) => {
   const { machines, client } = useAppState()
   const m = machines.find((x) => x.peerId === route.params.peerId)
@@ -22,7 +23,8 @@ export const RepoScreen: React.FC<NativeStackScreenProps<RootStack, 'Repo'>> = (
   const [tab, setTab] = useState<Tab>('graph')
   const [log, setLog] = useState<LogRow[] | null>(null)
   const [status, setStatus] = useState<RepoStatus | null>(null)
-  const [activity, setActivity] = useState<Array<{ ts: number; text: string }>>([])
+  const [activity, setActivity] = useState<Array<{ id: number; ts: number; text: string }>>([])
+  const note = useCallback((text: string) => setActivity((a) => [{ id: (a[0]?.id ?? 0) + 1, ts: Date.now(), text }, ...a].slice(0, 100)), [])
   const [live, setLive] = useState<'connecting' | 'live' | 'offline'>('connecting')
   const [busyAction, setBusyAction] = useState<'fetch' | 'pull' | 'push' | null>(null)
   const scopes = m?.scopes ?? []
@@ -38,7 +40,6 @@ export const RepoScreen: React.FC<NativeStackScreenProps<RootStack, 'Repo'>> = (
       { text: 'Cancel', style: 'cancel' },
       { text: LABEL[action].split(' ')[0], onPress: async () => {
         setBusyAction(action)
-        const note = (text: string) => setActivity((a) => [{ ts: Date.now(), text }, ...a].slice(0, 100))
         try {
           if (action === 'fetch') { await client.fetch(m, repoPath); note('fetch (from phone) ✓') }
           else if (action === 'pull') {
@@ -55,32 +56,48 @@ export const RepoScreen: React.FC<NativeStackScreenProps<RootStack, 'Repo'>> = (
       } },
     ])
   }
-  const closeRef = useRef<(() => void) | null>(null)
-
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     if (!client || !m) return
-    client.rpc<LogRow[]>(m, repoPath, 'getLog', [200]).then(setLog).catch(() => setLog([]))
-    client.rpc<RepoStatus>(m, repoPath, 'getStatus').then(setStatus).catch(() => {})
+    // A failed refresh keeps what is on screen instead of showing an empty repo.
+    client.rpc<LogRow[]>(m, repoPath, 'getLog', [200]).then((l) => setLog((prev) => keepIfEqual(prev, l))).catch(() => setLog((prev) => prev ?? []))
+    client.rpc<RepoStatus>(m, repoPath, 'getStatus').then((s) => setStatus((prev) => keepIfEqual(prev, s))).catch(() => {})
   }, [client, m, repoPath])
 
   useEffect(() => {
     navigation.setOptions({ title: name })
     load()
     if (!client || !m) return
-    const open = () => {
-      closeRef.current = client.events(m, [repoPath], (ev: PeerEvent) => {
-        if (ev.type === 'repo-changed') { setActivity((a) => [{ ts: Date.now(), text: 'repo changed' }, ...a].slice(0, 100)); load() }
-        else if (ev.type === 'activity') {
-          const rec = ev.record as { args?: string[]; failed?: boolean; kind?: string }
-          const text = rec.args?.slice(0, 3).join(' ') ?? 'activity'
-          setActivity((a) => [{ ts: Date.now(), text: `${rec.failed ? '✗ ' : ''}${text}` }, ...a].slice(0, 100))
-        } else if (ev.type === 'ping') setLive('live')
-      }, () => { setLive('offline'); setTimeout(open, 5000) })
-      setLive('live')
+    const onEvent = (ev: PeerEvent) => {
+      if (ev.type === 'repo-changed') { note('repo changed'); load() }
+      else if (ev.type === 'activity') {
+        const rec = ev.record as { args?: string[]; failed?: boolean }
+        note(`${rec.failed ? '✗ ' : ''}${rec.args?.slice(0, 3).join(' ') ?? 'activity'}`)
+      }
     }
-    open()
-    return () => { closeRef.current?.(); closeRef.current = null }
-  }, [client, m, repoPath, load, navigation, name])
+    let opened = false
+    const stream = liveStream(
+      (h) => client.events(m, [repoPath], onEvent, h.onClose, h.onOpen),
+      {
+        // Whatever changed while the stream was down sent no event.
+        onOpen: () => { setLive('live'); if (opened) load(); opened = true },
+        onClose: () => setLive('offline'),
+      },
+    )
+    stream.start()
+    const app = AppState.addEventListener('change', (s) => {
+      if (s === 'active') stream.start()
+      else if (s === 'background') { stream.stop(); setLive('connecting') }
+    })
+    return () => { app.remove(); stream.stop() }
+  }, [client, m, repoPath, load, note, navigation, name])
+
+  const details = useMemo(() => ({
+    files: (sha: string) => client!.rpc<FileChange[]>(m!, repoPath, 'getCommitFiles', [sha]),
+    message: (sha: string) => client!.rpc<string>(m!, repoPath, 'getCommitMessage', [sha]),
+  }), [client, m, repoPath])
+  const peerId = route.params.peerId
+  const openCommitFile = useCallback((sha: string, path: string) => navigation.navigate('Diff', { peerId, repoPath, path, sha }), [navigation, peerId, repoPath])
+  const openTreeFile = useCallback((path: string, staged: boolean) => navigation.navigate('Diff', { peerId, repoPath, path, staged }), [navigation, peerId, repoPath])
 
   if (!m) return <Screen><Empty>Machine not found.</Empty></Screen>
   const dirty = status ? status.staged.length + status.unstaged.length + status.untracked.length : 0
@@ -110,34 +127,12 @@ export const RepoScreen: React.FC<NativeStackScreenProps<RootStack, 'Repo'>> = (
         ))}
       </View>
 
-      {tab === 'graph' && (
-        <CommitGraph log={log}
-          load={{ files: (sha) => client!.rpc<CommitFile[]>(m, repoPath, 'getCommitFiles', [sha]), message: (sha) => client!.rpc<string>(m, repoPath, 'getCommitMessage', [sha]) }}
-          onOpenFile={(sha, path) => navigation.navigate('Diff', { peerId: m.peerId, repoPath, path, sha })} />
-      )}
+      {tab === 'graph' && <CommitGraph log={log} load={details} onOpenFile={openCommitFile} />}
 
-      {tab === 'tree' && (status === null ? <Loading /> : (
-        <ScrollView>
-          {(['staged', 'unstaged'] as const).map((sec) => (
-            <Card key={sec}>
-              <Title>{sec === 'staged' ? `Staged (${status.staged.length})` : `Changes (${status.unstaged.length + status.untracked.length})`}</Title>
-              {status[sec].map((f) => (
-                <Pressable key={f.path} onPress={() => navigation.navigate('Diff', { peerId: m.peerId, repoPath, path: f.path, staged: sec === 'staged' })} style={{ flexDirection: 'row', paddingVertical: 6, gap: 8 }}>
-                  <Mono color={theme.yellow}>{(f.status ?? 'M').slice(0, 1)}</Mono><Text style={{ color: theme.text, fontSize: 13, flex: 1 }} numberOfLines={1}>{f.path}</Text>
-                  {f.add ? <Text style={{ color: theme.green, fontSize: 12 }}>+{f.add}</Text> : null}{f.del ? <Text style={{ color: theme.red, fontSize: 12 }}>-{f.del}</Text> : null}
-                </Pressable>
-              ))}
-              {sec === 'unstaged' && status.untracked.map((p) => <View key={p} style={{ flexDirection: 'row', paddingVertical: 6, gap: 8 }}><Mono color={theme.green}>?</Mono><Text style={{ color: theme.textSecondary, fontSize: 13 }}>{p}</Text></View>)}
-              {sec === 'staged' && status.staged.length === 0 && <Hint>Nothing staged</Hint>}
-              {sec === 'unstaged' && status.unstaged.length + status.untracked.length === 0 && <Hint>Working tree clean</Hint>}
-            </Card>
-          ))}
-          <View style={{ padding: 12 }}><Hint>Viewing only — stage, discard and commit from a desktop Git Gud connected to {m.name}.</Hint></View>
-        </ScrollView>
-      ))}
+      {tab === 'tree' && (status === null ? <Loading /> : <WorkingTree status={status} machine={m.name} onOpenFile={openTreeFile} />)}
 
       {tab === 'activity' && (
-        <FlatList data={activity} keyExtractor={(a, i) => `${a.ts}-${i}`} ListEmptyComponent={<Empty>Live events from {m.name} appear here while this screen is open: repo changes and git operations run there.</Empty>}
+        <FlatList data={activity} keyExtractor={(a) => String(a.id)} ListEmptyComponent={<Empty>Live events from {m.name} appear here while this screen is open: repo changes and git operations run there.</Empty>}
           renderItem={({ item }) => <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingVertical: 6 }}><Mono>{new Date(item.ts).toLocaleTimeString()}</Mono><Text style={{ color: theme.text, fontSize: 13 }}>{item.text}</Text></View>} />
       )}
     </Screen>

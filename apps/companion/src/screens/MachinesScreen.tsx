@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { useFocusEffect } from '@react-navigation/native'
@@ -6,7 +6,7 @@ import { Badge, Button, Card, Dot, Empty, Hint, Mono, Screen, Title } from '../u
 import { theme } from '../ui/theme'
 import { useAppState } from '../state/AppState'
 import type { RootStack } from '../navigation'
-import { withRelay } from '../net/peerClient'
+import { machinePatch, type Machine } from '../net/peerClient'
 import { FORGE_FEATURE } from '@gitgud/peer-protocol'
 import { useApkUpdate, versionLabel, type UpdateState } from '../updates'
 
@@ -16,31 +16,32 @@ export const MachinesScreen: React.FC<NativeStackScreenProps<RootStack, 'Machine
   const [status, setStatus] = useState<Record<string, { state: 'connected' | 'offline' | 'connecting' | 'revoked'; repos?: number; error?: string }>>({})
   const upd = useApkUpdate()
 
-  const refresh = useCallback(async () => {
+  const known = useRef(machines)
+  known.current = machines
+  const check = useCallback(async (m: Machine) => {
     if (!client) return
-    for (const m of machines) {
-      setStatus((s) => ({ ...s, [m.peerId]: { state: 'connecting' } }))
-      try {
-        const { address, info } = await client.probeAny(m.addresses, m.fingerprint)
-        if (address.host !== m.lastGood?.host || address.port !== m.lastGood?.port) await updateMachine(m.peerId, { lastGood: address })
-        // A forge can be configured (or removed) on the host at any time.
-        const features = info.features ?? []
-        if (JSON.stringify(features) !== JSON.stringify(m.features ?? [])) await updateMachine(m.peerId, { features })
-        const repos = await client.listRepos({ ...m, lastGood: address })
-        // Scopes can change on the host at any time — refresh on every check.
-        const me = await client.whoami({ ...m, lastGood: address }).catch(() => null)
-        if (me && JSON.stringify(me.scopes ?? []) !== JSON.stringify(m.scopes ?? [])) await updateMachine(m.peerId, { scopes: me.scopes ?? [] })
-        setStatus((s) => ({ ...s, [m.peerId]: { state: 'connected', repos: repos.length } }))
-      } catch (e) {
-        const code = (e as { code?: string }).code
-        setStatus((s) => ({ ...s, [m.peerId]: { state: code === 'unauthorized' ? 'revoked' : 'offline', error: String((e as Error).message) } }))
-      }
+    setStatus((s) => ({ ...s, [m.peerId]: { state: 'connecting' } }))
+    try {
+      const { address, info } = await client.probeAny(m.addresses, m.fingerprint)
+      const patch = machinePatch(m, address, info)
+      if (patch) await updateMachine(m.peerId, patch)
+      const reached = { ...m, ...patch }
+      // Scopes can change on the host at any time — refresh on every check.
+      const [repos, me] = await Promise.all([client.listRepos(reached), client.whoami(reached).catch(() => null)])
+      if (me && JSON.stringify(me.scopes ?? []) !== JSON.stringify(m.scopes ?? [])) await updateMachine(m.peerId, { scopes: me.scopes ?? [] })
+      setStatus((s) => ({ ...s, [m.peerId]: { state: 'connected', repos: repos.length } }))
+    } catch (e) {
+      const code = (e as { code?: string }).code
+      setStatus((s) => ({ ...s, [m.peerId]: { state: code === 'unauthorized' ? 'revoked' : 'offline', error: String((e as Error).message) } }))
     }
-  }, [client, machines, updateMachine])
+  }, [client, updateMachine])
+  // Side by side, so a machine that is switched off does not hold up the rest.
+  const refresh = useCallback(() => { for (const m of known.current) check(m) }, [check])
   // The screen stays mounted under the ones pushed on top of it, so re-check
   // every time it comes back into view: a scope granted on the host shows up
-  // as soon as you step back out, not only after a restart.
-  useFocusEffect(useCallback(() => { refresh() }, [refresh]))
+  // as soon as you step back out, not only after a restart. The count covers
+  // the stored list arriving; what a check learns must not start another.
+  useFocusEffect(useCallback(() => { refresh() }, [refresh, machines.length])) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen>

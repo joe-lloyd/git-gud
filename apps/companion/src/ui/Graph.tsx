@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { FlatList, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import Svg, { Circle, Line, Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -36,20 +36,20 @@ const isTag = (ref: string) => /^refs\/tags\/|^tag: /.test(ref)
 const isHead = (ref: string) => /^HEAD\b|HEAD -> /.test(ref)
 
 /** Minimal row: glyph · subject · (up to two ref pills) · age. Details live in the drawer. */
-const Row: React.FC<{ r: LaneRow; onPress: () => void }> = ({ r, onPress }) => {
+const Row = React.memo<{ r: LaneRow; age: string; onPress: (row: LogRow) => void }>(({ r, age, onPress }) => {
   const refs = (r.row.refs ?? []).filter((x) => !isHead(x) || /->/.test(x)).map((x) => x.replace(/^HEAD -> /, ''))
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW_H, paddingLeft: 8, paddingRight: 12, backgroundColor: pressed ? theme.bgHover : 'transparent' })}>
+    <Pressable onPress={() => onPress(r.row)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW_H, paddingLeft: 8, paddingRight: 12, backgroundColor: pressed ? theme.bgHover : 'transparent' })}>
       <LaneGlyph r={r} />
       <View style={{ flex: 1, marginLeft: 6, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
         {refs.slice(0, 2).map((ref) => <Badge key={ref} label={refLabel(ref)} color={isTag(ref) ? theme.yellow : theme.accent} />)}
         {refs.length > 2 && <Badge label={`+${refs.length - 2}`} color={theme.textMuted} />}
         <Text style={{ color: theme.text, fontSize: 13, flex: 1 }} numberOfLines={1}>{r.row.message.split('\n')[0]}</Text>
-        <Text style={{ color: theme.textMuted, fontSize: 11, fontVariant: ['tabular-nums'] }}>{ago(r.row.timestamp ?? r.row.date)}</Text>
+        <Text style={{ color: theme.textMuted, fontSize: 11, fontVariant: ['tabular-nums'] }}>{age}</Text>
       </View>
     </Pressable>
   )
-}
+})
 
 export type FileChange = { path: string; status?: string; add?: number; del?: number }
 export interface CommitDetailLoader { files(sha: string): Promise<FileChange[]>; message(sha: string): Promise<string> }
@@ -109,16 +109,20 @@ export const CommitDrawer: React.FC<{ row: LogRow | null; load: CommitDetailLoad
   )
 }
 
-export const CommitGraph: React.FC<{ log: LogRow[] | null; load: CommitDetailLoader; onOpenFile: (sha: string, path: string) => void }> = ({ log, load, onOpenFile }) => {
+export const CommitGraph: React.FC<{ log: LogRow[] | null; load: CommitDetailLoader; onOpenFile: (sha: string, path: string) => void }> = React.memo(({ log, load, onOpenFile }) => {
   const rows = useMemo(() => (log ? assignLanes(log) : []), [log])
   const [selected, setSelected] = useState<LogRow | null>(null)
+  // Rows only render when something in them changes, so the ages need a clock.
+  const [minute, setMinute] = useState(0)
+  useEffect(() => { const id = setInterval(() => setMinute((n) => n + 1), 60_000); return () => clearInterval(id) }, [])
+  const renderItem = useCallback(({ item }: { item: LaneRow }) => <Row r={item} age={ago(item.row.timestamp ?? item.row.date)} onPress={setSelected} />, [])
   if (log === null) return <Loading label="Loading history…" />
   return (
     <>
-      <FlatList data={rows} keyExtractor={(r) => r.sha} renderItem={({ item }) => <Row r={item} onPress={() => setSelected(item.row)} />}
+      <FlatList data={rows} keyExtractor={(r) => r.sha} renderItem={renderItem} extraData={minute}
         getItemLayout={(_, i) => ({ length: ROW_H, offset: ROW_H * i, index: i })} initialNumToRender={24} windowSize={9}
         ListEmptyComponent={<View style={{ padding: 24 }}><Hint>No commits yet.</Hint></View>} />
       <CommitDrawer row={selected} load={load} onClose={() => setSelected(null)} onOpenFile={(p) => { if (selected) { const sha = selected.sha; setSelected(null); onOpenFile(sha, p) } }} />
     </>
   )
-}
+})
