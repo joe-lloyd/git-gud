@@ -32,7 +32,7 @@ interface DiffViewerProps {
   onApplied?: () => void
 }
 
-export const DiffViewer: React.FC<DiffViewerProps> = ({ filePath, staged = false, sha = null, onClose, onApplied }) => {
+export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({ filePath, staged = false, sha = null, onClose, onApplied }) => {
   const [diff, setDiff] = useState<string>('')
   const [loading, setLoading] = useState(true)
   // Discard is destructive — first click arms the button on that hunk, second
@@ -81,7 +81,11 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({ filePath, staged = false
   // staging half a file would corrupt the index's view of it.
   const canPatch = !isCommitMode && !diffNotice?.truncated
 
+  // Only the newest request may land: walking files with the arrow keys can
+  // finish out of order, and a late answer would show under the wrong name.
+  const requestSeq = useRef(0)
   const refreshDiff = useCallback(() => {
+    const seq = ++requestSeq.current
     setLoading(true)
     setWordDiffError(null)
     const p: Promise<FileDiffResult> = isCommitMode
@@ -91,6 +95,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({ filePath, staged = false
       ? window.gitApi.getCommitFileDiffSources(sha!, filePath)
       : window.gitApi.getFileDiffSources(filePath, staged)
     Promise.all([p, s.catch(() => null)]).then(([r, src]) => {
+      if (seq !== requestSeq.current) return
       setDiff(r?.diff || '')
       setDiffNotice(r?.notice ?? null)
       setSources(src)
@@ -259,12 +264,17 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({ filePath, staged = false
       // row's fragment by its line number. Hunk excerpts alone misrender
       // multi-line tokens — a block comment opened above the hunk (or left
       // unclosed inside it) would paint everything after it as comment.
-      const oldHtml = highlightLines(usableSources.oldText, lang)
-      const newHtml = highlightLines(usableSources.newText, lang)
+      // Each side is tokenized only when a row needs it: a diff that only adds
+      // lines never reads the old file.
+      let oldHtml: string[] | undefined
+      let newHtml: string[] | undefined
+      const oldLine = (no: number) => (oldHtml ??= highlightLines(usableSources.oldText, lang))[no - 1]
+      const newLine = (no: number) => (newHtml ??= highlightLines(usableSources.newText, lang))[no - 1]
       for (const l of lines) {
         // Context rows prefer the new side so additions/context align tonally.
-        if (l.newNo !== null && newHtml[l.newNo - 1] !== undefined) html.set(l.i, newHtml[l.newNo - 1])
-        else if (l.oldNo !== null && oldHtml[l.oldNo - 1] !== undefined) html.set(l.i, oldHtml[l.oldNo - 1])
+        const fragment = (l.newNo !== null ? newLine(l.newNo) : undefined)
+          ?? (l.oldNo !== null ? oldLine(l.oldNo) : undefined)
+        if (fragment !== undefined) html.set(l.i, fragment)
       }
     } else if (!skip) {
       // Fallback (sources unavailable): highlight the excerpt streams. Multi-
@@ -793,4 +803,6 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({ filePath, staged = false
       )}
     </div>
   )
-}
+})
+
+DiffViewer.displayName = 'DiffViewer'
