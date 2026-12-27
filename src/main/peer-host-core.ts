@@ -6,7 +6,7 @@
 //                   ├─► createRepoHost()  ─► PeerServerHost ─► PeerServer
 //   gitgud-headless ┘      (allow-list, GitService cache, watchers)
 import * as fs from "fs";
-import { basename, join } from "path";
+import { basename, join, resolve } from "path";
 import { FORGE_FEATURE, generateToken, type PeerEvent, type PeerInfo, type PeerRepoSummary } from "./peer-protocol";
 import type { PeerServerHost } from "./peer-server";
 import type { PeerStore } from "./peer-store";
@@ -25,6 +25,25 @@ export function canonicalPath(p: string): string {
 
 export type RepoWatchKind = "repo" | "gitignore";
 
+// Where a repo keeps its own state (HEAD, MERGE_HEAD…) and where it keeps the
+// refs. A linked worktree splits the two: its `.git` is a file naming a private
+// git-dir, whose `commondir` leads to the main repo's.
+function gitDirs(repoPath: string): { own: string; common: string } {
+  const dotGit = join(repoPath, ".git");
+  try {
+    const link = /^gitdir: (.+)$/m.exec(fs.readFileSync(dotGit, "utf8"));
+    if (link) {
+      const own = resolve(repoPath, link[1]);
+      try { return { own, common: resolve(own, fs.readFileSync(join(own, "commondir"), "utf8").trim()) }; }
+      catch { return { own, common: own }; } // a submodule has no commondir
+    }
+  } catch { /* a directory: the ordinary repo */ }
+  return { own: dotGit, common: dotGit };
+}
+
+const WATCH_DEBOUNCE_MS = 500;
+const WATCH_MIN_GAP_MS = 1500;
+
 // Watches a repo's refs/HEAD (+ .gitignore) and, with `worktree: true`, the
 // working tree itself (recursive, .git and node_modules excluded). The local
 // GUI doesn't need the working tree — it refreshes on window focus — but a
@@ -38,17 +57,17 @@ export function createRepoWatcher(
   const watchers: fs.FSWatcher[] = [];
   let timer: NodeJS.Timeout | null = null;
 
-  // Coalesce bursts (a checkout fires many ref writes) and ignore events that
-  // arrive while a refresh is in flight — those are echoes of our own reads.
-  let busyUntil = 0;
+  // Coalesce bursts (a checkout fires many ref writes) and keep reports apart.
+  // A change inside the gap is reported when it ends, never dropped: nothing
+  // else would tell the viewer about it.
+  let quietUntil = 0;
   const emit = () => {
-    if (Date.now() < busyUntil) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      busyUntil = Date.now() + 1500;
+      quietUntil = Date.now() + WATCH_MIN_GAP_MS;
       onEvent("repo");
-    }, 500);
+    }, Math.max(WATCH_DEBOUNCE_MS, quietUntil - Date.now()));
   };
 
   // 1) Repo root — .gitignore changes.
@@ -64,22 +83,20 @@ export function createRepoWatcher(
   // NOT .git/index or .git/logs: read-only ops touch those → refresh loops.
   // HEAD/packed-refs are watched via their parent dir: git writes them by
   // lock-then-rename and a file watch dies after the first rename on Windows.
-  const gitDir = join(repoPath, ".git");
-  const SENTINELS = new Set(["HEAD", "packed-refs", "MERGE_HEAD", "ORIG_HEAD"]);
-  try {
-    if (fs.existsSync(gitDir) && fs.statSync(gitDir).isDirectory()) {
+  const { own, common } = gitDirs(repoPath);
+  const watchFiles = (dir: string, names: ReadonlySet<string>) => {
+    try {
       watchers.push(
-        fs.watch(gitDir, { persistent: false }, (_evt, filename) => {
-          if (filename && SENTINELS.has(String(filename).replace(/\.lock$/, ""))) emit();
+        fs.watch(dir, { persistent: false }, (_evt, filename) => {
+          if (filename && names.has(String(filename).replace(/\.lock$/, ""))) emit();
         }),
       );
-    }
-  } catch { /* unwatchable — fall back to focus-refresh */ }
-  const refsDir = join(gitDir, "refs");
+    } catch { /* unwatchable — fall back to focus-refresh */ }
+  };
+  watchFiles(own, new Set(["HEAD", "packed-refs", "MERGE_HEAD", "ORIG_HEAD"]));
+  if (common !== own) watchFiles(common, new Set(["packed-refs"]));
   try {
-    if (fs.existsSync(refsDir)) {
-      watchers.push(fs.watch(refsDir, { persistent: false, recursive: true }, () => emit()));
-    }
+    watchers.push(fs.watch(join(common, "refs"), { persistent: false, recursive: true }, () => emit()));
   } catch { /* recursive unsupported or transient */ }
 
   // 3) Working tree (peer watchers only).
