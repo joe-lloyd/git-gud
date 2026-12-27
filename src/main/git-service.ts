@@ -461,8 +461,10 @@ export class GitService {
   async isRepo(): Promise<boolean> {
     try {
       // Not `git status`: that scans the whole working tree to answer yes or no.
-      const out = await this.git.raw(["rev-parse", "--is-inside-work-tree"]);
-      return out.trim() === "true";
+      // --shared-index-path makes git read the index, so a damaged one still
+      // fails here. It prints a second line only for a split index.
+      const out = await this.git.raw(["rev-parse", "--is-inside-work-tree", "--shared-index-path"]);
+      return out.startsWith("true");
     } catch {
       return false;
     }
@@ -745,20 +747,16 @@ export class GitService {
   }
 
   // Which of git's control files exist right now — the same files git itself
-  // uses to know "we're paused". One rev-parse resolves every location, rather
-  // than assuming `‹repo›/.git/…`: in a linked worktree `.git` is a file and the
-  // in-progress state lives under `‹main-gitdir›/worktrees/‹name›/`. A relative
-  // result is relative to repoPath, the cwd simple-git runs in.
+  // uses to know "we're paused". git names the git-dir rather than us assuming
+  // `‹repo›/.git`: in a linked worktree `.git` is a file and the in-progress
+  // state lives under `‹main-gitdir›/worktrees/‹name›/`.
   private async readControlFiles(): Promise<ReadonlySet<ControlFile>> {
     const found = new Set<ControlFile>();
     try {
-      const raw = await this.git.raw(["rev-parse", ...CONTROL_FILES.flatMap((name) => ["--git-path", name])]);
-      const paths = raw.trim().split(/\r?\n/);
-      await Promise.all(CONTROL_FILES.map(async (name, i) => {
-        const p = paths[i];
-        if (!p) return;
+      const gitDir = (await this.git.raw(["rev-parse", "--absolute-git-dir"])).replace(/\r?\n$/, "");
+      await Promise.all(CONTROL_FILES.map(async (name) => {
         try {
-          await access(isAbsolute(p) ? p : join(this.repoPath, p));
+          await access(join(gitDir, name));
           found.add(name);
         } catch { /* absent */ }
       }));
@@ -810,8 +808,9 @@ export class GitService {
         // cleanly are left in place — only the conflicted ones are reverted.
         const files = (await this.getConflictState()).conflictedFiles;
         if (files.length > 0) {
-          await this.git.raw(["reset", "-q", "--", ...files]);
-          await this.git.raw(["checkout", "--", ...files]);
+          // Literal, or `[ab].txt` would also throw away edits in `a.txt`.
+          await this.git.raw(["--literal-pathspecs", "reset", "-q", "--", ...files]);
+          await this.git.raw(["--literal-pathspecs", "checkout", "--", ...files]);
         }
       }
       return { success: true };

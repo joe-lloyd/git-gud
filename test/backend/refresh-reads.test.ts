@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import simpleGit, { SimpleGit } from 'simple-git'
@@ -110,6 +110,43 @@ describe('refresh reads', () => {
     expect(await service.getCommitFileDiff(merge.sha, 'topic.txt')).toContain('+topic')
     await settle()
     expect(activity).toHaveLength(2)
+  })
+
+  it('sees a merge paused in a linked worktree whose path holds a line break', async () => {
+    const odd = join(root, 'line\nbreak')
+    await git.raw(['init', '--initial-branch=main', odd])
+    const oddGit = simpleGit(odd)
+    await identify(oddGit)
+    await commitFile(oddGit, odd, 'f.txt', 'base\n')
+    await oddGit.checkoutLocalBranch('topic')
+    await commitFile(oddGit, odd, 'f.txt', 'topic\n')
+    await oddGit.checkout('main')
+    await commitFile(oddGit, odd, 'f.txt', 'main\n')
+    const linked = join(root, 'linked')
+    await oddGit.raw(['worktree', 'add', '-b', 'work', linked])
+    await simpleGit(linked).raw(['merge', 'topic']).catch(() => {})
+
+    expect(await new GitService(linked).getConflictState()).toMatchObject({ op: 'merge', conflictedFiles: ['f.txt'] })
+  })
+
+  it('aborting a stash re-apply leaves edits in files its names would match as a pattern', async () => {
+    await commitFile(git, repo, '語[ab].txt', 'base\n')
+    await commitFile(git, repo, '語a.txt', 'base\n')
+    writeFileSync(join(repo, '語[ab].txt'), 'stashed\n')
+    await git.stash()
+    await commitFile(git, repo, '語[ab].txt', 'moved on\n')
+    writeFileSync(join(repo, '語a.txt'), 'my edit\n')
+    await git.raw(['stash', 'pop']).catch(() => {})
+    expect((await service.getConflictState()).op).toBe('stash')
+
+    expect(await service.operationAbort('stash')).toEqual({ success: true })
+    expect(readFileSync(join(repo, '語[ab].txt'), 'utf8')).toBe('moved on\n')
+    expect(readFileSync(join(repo, '語a.txt'), 'utf8')).toBe('my edit\n')
+  })
+
+  it('refuses a repo whose index is damaged', async () => {
+    writeFileSync(join(repo, '.git', 'index'), 'garbage')
+    expect(await service.isRepo()).toBe(false)
   })
 
   it('accepts a worktree and refuses a plain folder and a bare repo', async () => {
