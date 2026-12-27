@@ -4,7 +4,8 @@ import simpleGit, {
   StatusResult,
 } from "simple-git";
 import { spawn } from "child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "fs";
+import { access, readFile } from "fs/promises";
 import { tmpdir } from "os";
 import { isAbsolute, join } from "path";
 import {
@@ -365,6 +366,19 @@ export type ConflictSection =
   | { kind: "shared"; text: string }
   | { kind: "conflict"; current: string; incoming: string; currentLabel: string; incomingLabel: string };
 
+// Files and directories git keeps in its git-dir while an operation is paused.
+const CONTROL_FILES = [
+  "MERGE_HEAD",
+  "rebase-merge",
+  "rebase-apply",
+  "CHERRY_PICK_HEAD",
+  "REVERT_HEAD",
+  "BISECT_LOG",
+] as const;
+type ControlFile = (typeof CONTROL_FILES)[number];
+
+const FULL_SHA_RE = /^[0-9a-f]{40,64}$/;
+
 export interface CommitOpts {
   subject: string;
   body?: string;
@@ -405,7 +419,7 @@ export class GitService {
       const start = Date.now();
       const MAX = 200_000;
       let out = "";
-      const append = (s: string) => { if (out.length < MAX) out += s; };
+      const append = (d: Buffer) => { if (out.length < MAX) out += d.toString("utf8"); };
       let pending = 0;
       let emitted = false;
       const emit = () => {
@@ -429,7 +443,7 @@ export class GitService {
       const watch = (s: NodeJS.ReadableStream | undefined) => {
         if (!s) return;
         pending++;
-        s.on("data", (d: Buffer) => append(d.toString("utf8")));
+        s.on("data", append);
         const finish = () => { pending--; if (pending <= 0) emit(); };
         s.on("end", finish);
         s.on("error", finish);
@@ -446,8 +460,11 @@ export class GitService {
 
   async isRepo(): Promise<boolean> {
     try {
-      await this.git.status();
-      return true;
+      // Not `git status`: that scans the whole working tree to answer yes or no.
+      // --shared-index-path makes git read the index, so a damaged one still
+      // fails here. It prints a second line only for a split index.
+      const out = await this.git.raw(["rev-parse", "--is-inside-work-tree", "--shared-index-path"]);
+      return out.startsWith("true");
     } catch {
       return false;
     }
@@ -476,15 +493,11 @@ export class GitService {
 
     // Older stashes live only in the reflog of refs/stash, so --all wouldn't
     // pick them up. Pass each stash SHA explicitly to include the whole stack.
-    let extraRefs: string[] = [];
-    try {
-      const stashRaw = await this.git.raw(["stash", "list", "--format=%H"]);
-      extraRefs = stashRaw.trim().split("\n").filter(Boolean);
-    } catch {
-      /* no stashes */
-    }
-
-    const gerritMode = await this.isGerritEnabled();
+    const [stashRaw, gerritMode] = await Promise.all([
+      this.git.raw(["stash", "list", "--format=%H"]).catch(() => ""), // no stashes
+      this.isGerritEnabled(),
+    ]);
+    const extraRefs = stashRaw.trim().split("\n").filter(Boolean);
 
     // Showing other refs means decorating them too, otherwise their commits
     // arrive as anonymous nodes with no hint of where they came from.
@@ -527,6 +540,8 @@ export class GitService {
       ...extraRefs,
     ]);
     const commits = parseRawLog(rawOutput);
+    this.parentsBySha.clear();
+    for (const c of commits) this.rememberParents(c.sha, c.parents);
     // git before about 2.35 ignores the --decorate-refs filters for %D, so the
     // exclude above does nothing there. Drop the same refs here, as the sidebar does.
     if (gerritMode) for (const c of commits) c.refs = c.refs.filter((r) => !GERRIT_REMOTE_CHANGE_RE.test(r));
@@ -642,24 +657,11 @@ export class GitService {
   }
 
   async getStatus(): Promise<RepoStatus> {
-    const status: StatusResult = await this.git.status();
-    let ahead = 0;
-    let behind = 0;
-    if (status.tracking) {
-      try {
-        const trackingRaw = await this.git.raw([
-          "rev-list",
-          "--left-right",
-          "--count",
-          `${status.current}...@{u}`,
-        ]);
-        const parts = trackingRaw.trim().split(/\s+/);
-        ahead = parseInt(parts[0]) || 0;
-        behind = parseInt(parts[1]) || 0;
-      } catch {
-        /* upstream gone (e.g. remote branch deleted) */
-      }
-    }
+    const [status, controlFiles, hooksPathBroken] = await Promise.all([
+      this.git.status() as Promise<StatusResult>,
+      this.readControlFiles(),
+      this.getBrokenHooksPath(),
+    ]);
 
     // Fetch line numbers
     const parseNumstat = (raw: string) => {
@@ -671,12 +673,16 @@ export class GitService {
       return stats;
     };
 
+    const isChanged = (code: string) => Boolean(code) && code !== " " && code !== "?";
+    const hasStaged = status.files.some((f) => isChanged(f.index));
+    const hasUnstaged = status.files.some((f) => isChanged(f.working_dir));
+
     let stagedStats: Record<string, { add: number; del: number }> = {};
     let unstagedStats: Record<string, { add: number; del: number }> = {};
     try {
       const [stagedRaw, unstagedRaw] = await Promise.all([
-        this.git.raw(["diff", "--cached", "--numstat"]),
-        this.git.raw(["diff", "--numstat"]),
+        hasStaged ? this.git.raw(["diff", "--cached", "--numstat"]) : "",
+        hasUnstaged ? this.git.raw(["diff", "--numstat"]) : "",
       ]);
       stagedStats = parseNumstat(stagedRaw);
       unstagedStats = parseNumstat(unstagedRaw);
@@ -688,7 +694,7 @@ export class GitService {
     const unstaged: FileChange[] = [];
 
     for (const file of status.files) {
-      if (file.index && file.index !== " " && file.index !== "?") {
+      if (isChanged(file.index)) {
         staged.push({
           path: file.path,
           status: file.index,
@@ -696,11 +702,7 @@ export class GitService {
           deletions: stagedStats[file.path]?.del,
         });
       }
-      if (
-        file.working_dir &&
-        file.working_dir !== " " &&
-        file.working_dir !== "?"
-      ) {
+      if (isChanged(file.working_dir)) {
         unstaged.push({
           path: file.path,
           status: file.working_dir,
@@ -715,11 +717,12 @@ export class GitService {
       unstaged,
       untracked: status.not_added,
       branch: status.current || "HEAD",
-      ahead,
-      behind,
-      conflict: await this.getConflictState(),
-      inBisect: await this.isBisecting(),
-      hooksPathBroken: await this.getBrokenHooksPath(),
+      // Counted by `git status -b` itself; both 0 when the upstream is gone.
+      ahead: status.ahead,
+      behind: status.behind,
+      conflict: conflictStateFrom(controlFiles, status.conflicted),
+      inBisect: controlFiles.has("BISECT_LOG"),
+      hooksPathBroken,
     };
   }
 
@@ -743,84 +746,38 @@ export class GitService {
     }
   }
 
-  // A bisect session is in progress iff git's BISECT_LOG control file exists —
-  // same sentinel-file approach as getConflictState, and the same reason to go
-  // through `rev-parse --git-path` (linked worktrees keep it under the main
-  // gitdir's worktrees/‹name›/ directory).
-  async isBisecting(): Promise<boolean> {
-    const path = await import("path");
-    const fs = await import("fs/promises");
+  // Which of git's control files exist right now — the same files git itself
+  // uses to know "we're paused". git names the git-dir rather than us assuming
+  // `‹repo›/.git`: in a linked worktree `.git` is a file and the in-progress
+  // state lives under `‹main-gitdir›/worktrees/‹name›/`.
+  private async readControlFiles(): Promise<ReadonlySet<ControlFile>> {
+    const found = new Set<ControlFile>();
     try {
-      const raw = (await this.git.raw(["rev-parse", "--git-path", "BISECT_LOG"])).trim();
-      if (!raw) return false;
-      const p = path.isAbsolute(raw) ? raw : path.join(this.repoPath, raw);
-      await fs.access(p);
-      return true;
-    } catch { return false; }
+      const gitDir = (await this.git.raw(["rev-parse", "--absolute-git-dir"])).replace(/\r?\n$/, "");
+      await Promise.all(CONTROL_FILES.map(async (name) => {
+        try {
+          await access(join(gitDir, name));
+          found.add(name);
+        } catch { /* absent */ }
+      }));
+    } catch { /* not a repo */ }
+    return found;
   }
 
-  // Detect mid-flight merge/rebase + enumerate unmerged paths. Reads .git
-  // sentinel directories directly — these are the same files git itself uses
-  // to know "we're paused". `conflictedFiles` may be empty while inMerge or
-  // inRebase is true: that's the "everything resolved, awaiting --continue"
-  // state.
+  async isBisecting(): Promise<boolean> {
+    return (await this.readControlFiles()).has("BISECT_LOG");
+  }
+
+  // Detect mid-flight merge/rebase + enumerate unmerged paths. `conflictedFiles`
+  // may be empty while inMerge or inRebase is true: that's the "everything
+  // resolved, awaiting --continue" state.
   async getConflictState(): Promise<ConflictState> {
-    const path = await import("path");
-    const fs = await import("fs/promises");
-    // Resolve git's control-file locations via git itself rather than assuming
-    // `‹repo›/.git/…`. In a linked worktree `.git` is a file and the in-progress
-    // merge/rebase state lives under `‹main-gitdir›/worktrees/‹name›/`; only
-    // `git rev-parse --git-path` knows where. (simple-git runs with cwd=repoPath,
-    // so a relative result is relative to repoPath.)
-    const gitPath = async (name: string): Promise<string | null> => {
-      try {
-        const raw = (await this.git.raw(["rev-parse", "--git-path", name])).trim();
-        if (!raw) return null;
-        return path.isAbsolute(raw) ? raw : path.join(this.repoPath, raw);
-      } catch { return null; }
-    };
-    const exists = async (p: string | null) => {
-      if (!p) return false;
-      try { await fs.access(p); return true; } catch { return false; }
-    };
-    const [mergeHeadP, rebaseMergeP, rebaseApplyP, cherryP, revertP] = await Promise.all([
-      gitPath("MERGE_HEAD"),
-      gitPath("rebase-merge"),
-      gitPath("rebase-apply"),
-      gitPath("CHERRY_PICK_HEAD"),
-      gitPath("REVERT_HEAD"),
+    const [controlFiles, unmerged] = await Promise.all([
+      this.readControlFiles(),
+      // -z: without it git quotes non-ASCII paths, and no such file exists.
+      this.git.raw(["diff", "--name-only", "--diff-filter=U", "-z"]).catch(() => ""),
     ]);
-    const [inMerge, rebaseMerge, rebaseApply, cherryHead, revertHead] = await Promise.all([
-      exists(mergeHeadP),
-      exists(rebaseMergeP),
-      exists(rebaseApplyP),
-      exists(cherryP),
-      exists(revertP),
-    ]);
-    const inRebase = rebaseMerge || rebaseApply;
-    const rebaseKind = rebaseMerge ? "merge" : rebaseApply ? "apply" : undefined;
-    // A rebase (merge backend) replays commits via the sequencer, so
-    // CHERRY_PICK_HEAD can exist while rebasing — the rebase owns the flow.
-    const inCherryPick = cherryHead && !inRebase;
-    const inRevert = revertHead && !inRebase;
-
-    // Unmerged paths are cheap to list and also reveal the sentinel-less case:
-    // a conflicted `stash pop/apply` leaves 'U' entries with no MERGE_HEAD.
-    let conflictedFiles: string[] = [];
-    try {
-      const raw = await this.git.raw(["diff", "--name-only", "--diff-filter=U"]);
-      conflictedFiles = raw.trim().split("\n").filter(Boolean);
-    } catch { /* no diff yet */ }
-    const inStashApply = !inMerge && !inRebase && !inCherryPick && !inRevert && conflictedFiles.length > 0;
-
-    const op: ConflictOp | undefined =
-      inRebase ? "rebase"
-      : inMerge ? "merge"
-      : inCherryPick ? "cherry-pick"
-      : inRevert ? "revert"
-      : inStashApply ? "stash"
-      : undefined;
-    return { inMerge, inRebase, rebaseKind, inCherryPick, inRevert, inStashApply, op, conflictedFiles };
+    return conflictStateFrom(controlFiles, unmerged.split("\0").filter(Boolean));
   }
 
   // ── Paused-operation controls ──────────────────────────────────────────────
@@ -851,8 +808,9 @@ export class GitService {
         // cleanly are left in place — only the conflicted ones are reverted.
         const files = (await this.getConflictState()).conflictedFiles;
         if (files.length > 0) {
-          await this.git.raw(["reset", "-q", "--", ...files]);
-          await this.git.raw(["checkout", "--", ...files]);
+          // Literal, or `[ab].txt` would also throw away edits in `a.txt`.
+          await this.git.raw(["--literal-pathspecs", "reset", "-q", "--", ...files]);
+          await this.git.raw(["--literal-pathspecs", "checkout", "--", ...files]);
         }
       }
       return { success: true };
@@ -970,14 +928,27 @@ export class GitService {
     return this.git.raw(["show", "--stat", "-p", "--format=", sha]);
   }
 
+  // A commit's parents never change, so the log already loaded answers most
+  // lookups. An empty list is not kept: a shallow clone's boundary commit
+  // reports no parents until the history is deepened.
+  private readonly parentsBySha = new Map<string, string[]>();
+
+  private rememberParents(sha: string, parents: string[]): void {
+    if (parents.length > 0 && FULL_SHA_RE.test(sha)) this.parentsBySha.set(sha, parents);
+  }
+
   /**
    * Parent SHAs for a commit. Merge commits have ≥ 2; everything else has ≤ 1.
    * Used to decide whether to compare against the first parent (merge view).
    */
   private async getParents(sha: string): Promise<string[]> {
+    const known = this.parentsBySha.get(sha);
+    if (known) return known;
     try {
       const out = await this.git.raw(["show", "-s", "--format=%P", sha]);
-      return out.trim().split(/\s+/).filter(Boolean);
+      const parents = out.trim().split(/\s+/).filter(Boolean);
+      this.rememberParents(sha, parents);
+      return parents;
     } catch {
       return [];
     }
@@ -1144,6 +1115,7 @@ export class GitService {
   async getFileDiffSources(filePath: string, staged: boolean): Promise<DiffSources> {
     // unstaged: old = index (:0:path), new = working tree
     // staged:   old = HEAD:path,      new = index (:0:path)
+    const abs = join(this.repoPath, filePath)
     const index = () => this.showOrEmpty(`:0:${filePath}`)
     let oldSize: number
     let newSize: number
@@ -1154,18 +1126,21 @@ export class GitService {
       ])
     } else {
       oldSize = await this.blobSize(`:0:${filePath}`)
-      try { newSize = statSync(join(this.repoPath, filePath)).size } catch { newSize = 0 }
+      try { newSize = statSync(abs).size } catch { newSize = 0 }
     }
     const sizeBytes = Math.max(oldSize, newSize)
     if (sizeBytes > SOURCE_MAX_BYTES) {
       return { oldText: "", newText: "", skipped: { reason: "too-large", sizeBytes, limitBytes: SOURCE_MAX_BYTES } }
     }
     if (staged) {
-      return this.guardSources(await this.showOrEmpty(`HEAD:${filePath}`), await index(), sizeBytes)
+      const [oldText, newText] = await Promise.all([this.showOrEmpty(`HEAD:${filePath}`), index()])
+      return this.guardSources(oldText, newText, sizeBytes)
     }
-    let newText = ""
-    try { newText = readFileSync(join(this.repoPath, filePath), "utf8") } catch { /* deleted */ }
-    return this.guardSources(await index(), newText, sizeBytes)
+    const [oldText, newText] = await Promise.all([
+      index(),
+      readFile(abs, "utf8").catch(() => ""), // deleted
+    ])
+    return this.guardSources(oldText, newText, sizeBytes)
   }
 
   async getCommitFileDiffSources(sha: string, filePath: string): Promise<DiffSources> {
@@ -1178,11 +1153,11 @@ export class GitService {
     if (sizeBytes > SOURCE_MAX_BYTES) {
       return { oldText: "", newText: "", skipped: { reason: "too-large", sizeBytes, limitBytes: SOURCE_MAX_BYTES } }
     }
-    return this.guardSources(
-      await this.showOrEmpty(`${sha}^1:${filePath}`),
-      await this.showOrEmpty(`${sha}:${filePath}`),
-      sizeBytes,
-    )
+    const [oldText, newText] = await Promise.all([
+      this.showOrEmpty(`${sha}^1:${filePath}`),
+      this.showOrEmpty(`${sha}:${filePath}`),
+    ])
+    return this.guardSources(oldText, newText, sizeBytes)
   }
 
   async getCommitFiles(sha: string): Promise<FileChange[]> {
@@ -2730,6 +2705,31 @@ export class GitService {
     }
     return { success: true, autoFixed: stashes.length > 0, steps, stashKept, conflict };
   }
+}
+
+// ── Conflict state ────────────────────────────────────────────────────────────
+function conflictStateFrom(controlFiles: ReadonlySet<ControlFile>, conflictedFiles: string[]): ConflictState {
+  const inMerge = controlFiles.has("MERGE_HEAD");
+  const rebaseMerge = controlFiles.has("rebase-merge");
+  const rebaseApply = controlFiles.has("rebase-apply");
+  const inRebase = rebaseMerge || rebaseApply;
+  const rebaseKind = rebaseMerge ? "merge" : rebaseApply ? "apply" : undefined;
+  // A rebase (merge backend) replays commits via the sequencer, so
+  // CHERRY_PICK_HEAD can exist while rebasing — the rebase owns the flow.
+  const inCherryPick = controlFiles.has("CHERRY_PICK_HEAD") && !inRebase;
+  const inRevert = controlFiles.has("REVERT_HEAD") && !inRebase;
+  // Unmerged paths also reveal the sentinel-less case: a conflicted
+  // `stash pop/apply` leaves 'U' entries with no MERGE_HEAD.
+  const inStashApply = !inMerge && !inRebase && !inCherryPick && !inRevert && conflictedFiles.length > 0;
+
+  const op: ConflictOp | undefined =
+    inRebase ? "rebase"
+    : inMerge ? "merge"
+    : inCherryPick ? "cherry-pick"
+    : inRevert ? "revert"
+    : inStashApply ? "stash"
+    : undefined;
+  return { inMerge, inRebase, rebaseKind, inCherryPick, inRevert, inStashApply, op, conflictedFiles };
 }
 
 // ── Stale index.lock detector ─────────────────────────────────────────────────

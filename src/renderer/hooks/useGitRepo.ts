@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import type { CommitNode, BranchData, StashInfo, RepoStatus, WorktreeInfo, RemoteInfo, TagInfo, SavedTab, OtherRefNamespace } from '../../preload/index'
 import { useToasts } from '../components/Toast/Toast'
 import { isPeerPath } from '../lib/peerPath'
+import { keepIfEqual } from '../lib/keepIfEqual'
 
 const EMPTY_BRANCHES: BranchData = { local: [], remote: [] }
 
@@ -143,13 +144,13 @@ export function useGitRepo(logOptions: GraphLogOptions = DEFAULT_LOG_OPTIONS) {
         ? `${who} revoked this machine's access. Pair with it again to reopen the repository.`
         : `${who} is unreachable — this repository lives on that machine. Retry when it's back online.`)
     }
-    setBranches(branchData)
-    setStashes(stashData)
-    setTags(tagData)
-    setWorktrees(wt)
-    setStatus(st)
-    setRemotes(rmts)
-    setOtherRefNamespaces(otherRefs)
+    setBranches((prev) => keepIfEqual(prev, branchData))
+    setStashes((prev) => keepIfEqual(prev, stashData))
+    setTags((prev) => keepIfEqual(prev, tagData))
+    setWorktrees((prev) => keepIfEqual(prev, wt))
+    setStatus((prev) => keepIfEqual(prev, st))
+    setRemotes((prev) => keepIfEqual(prev, rmts))
+    setOtherRefNamespaces((prev) => keepIfEqual(prev, otherRefs))
   }, [])
 
   // Open a repo (or one of its worktrees). Opening any worktree of an
@@ -166,8 +167,7 @@ export function useGitRepo(logOptions: GraphLogOptions = DEFAULT_LOG_OPTIONS) {
           : 'Not a valid Git repository or path does not exist.')
       }
       fetchPathRef.current = path
-      const main = await resolveMainPath(path)
-      await fetchAll()
+      const [main] = await Promise.all([resolveMainPath(path), fetchAll()])
       window.gitApi.addRecentProject(main)
       setRepoPath(path)
       setMainPath(main)

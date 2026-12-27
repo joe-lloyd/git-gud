@@ -43,6 +43,7 @@ import { usePeers } from './hooks/usePeers'
 import { PeerModal } from './components/Peers/PeerModal'
 import { isPeerPath, parsePeerPath, peerRepoName } from './lib/peerPath'
 import { useRefVisibility } from './hooks/useRefVisibility'
+import { useStableCallback } from './hooks/useStableCallback'
 import { GerritBanner, GerritEnableModal, PushForReviewModal } from './components/Gerrit/GerritPanel'
 import { GERRIT_OUTDATED_REF_PREFIX, isGerritPatchsetRef } from './lib/refs'
 import './styles/App.css'
@@ -625,11 +626,13 @@ export default function App() {
   // Click handler with modifier support. Plain = single; ⌘/ctrl = toggle;
   // shift = contiguous range from the anchor (by displayed row order).
   const handleSelectCommit = useCallback((sha: string, mods?: { shift?: boolean; meta?: boolean }) => {
-    const order = displayCommits.map(c => c.sha)
-    if (mods?.shift && selectionAnchor && order.includes(selectionAnchor) && order.includes(sha)) {
-      setSelectedShas(rangeBetween(order, selectionAnchor, sha))
-      repo.setSelectedSha(sha)
-      return
+    if (mods?.shift && selectionAnchor) {
+      const order = displayCommits.map(c => c.sha)
+      if (order.includes(selectionAnchor) && order.includes(sha)) {
+        setSelectedShas(rangeBetween(order, selectionAnchor, sha))
+        repo.setSelectedSha(sha)
+        return
+      }
     }
     if (mods?.meta) {
       setSelectedShas(prev => prev.includes(sha) ? prev.filter(s => s !== sha) : [...prev, sha])
@@ -1279,6 +1282,43 @@ export default function App() {
     ])
   }, [actions, repo, openCtx, opSelectedShas, selectedShas, openBulkCommitMenu, openSidePanel, remoteNames])
 
+  // Props for the memoized panels. `repo` is a new object on every render, so
+  // the handlers above change identity each time; these do not, and dragging a
+  // divider or showing a toast leaves the graph, sidebar, diff and console alone.
+  const selectedShaSet = useMemo(() => new Set(selectedShas), [selectedShas])
+  const worktreeBranches = useMemo(
+    () => new Set(repo.worktrees.filter(w => !w.isMain).map(w => w.branch)),
+    [repo.worktrees],
+  )
+  const activePeerName = activePeer?.name
+  const activePeerStatus = activePeer?.status
+  const repoMachine = useMemo(
+    () => (activePeerName !== undefined && activePeerStatus !== undefined
+      ? { name: activePeerName, status: activePeerStatus }
+      : null),
+    [activePeerName, activePeerStatus],
+  )
+  const onRefresh = useStableCallback(repo.methods.refresh)
+  const onSelectCommit = useStableCallback(handleSelectCommit)
+  const onCommitContextMenu = useStableCallback(handleCommitContextMenu)
+  const onRefContextMenu = useStableCallback(handleRefContextMenu)
+  const onRefDrop = useStableCallback(handleRefDrop)
+  const onSelectRef = useStableCallback(handleSelectRef)
+  const onCheckout = useStableCallback(handleCheckout)
+  const onCheckoutRemote = useStableCallback(handleCheckoutRemote)
+  const onApplyStash = useStableCallback(handleApplyStash)
+  const onOpenRepo = useStableCallback(repo.methods.handleOpenRepo)
+  const onRepoMenu = useStableCallback(openRepoLocationMenu)
+  const onBranchContextMenu = useStableCallback(handleBranchContextMenu)
+  const onStashContextMenu = useStableCallback(handleStashContextMenu)
+  const onTagContextMenu = useStableCallback(handleTagContextMenu)
+  const onWorktreeClick = useStableCallback(repo.methods.switchWorktree)
+  const onWorktreeContextMenu = useStableCallback(handleWorktreeContextMenu)
+  const onWorktreeManage = useCallback(() => setModal('worktrees'), [])
+  const onCloseDiff = useCallback(() => setActiveDiff(null), [])
+  const onCloseConsole = useCallback(() => setConsoleVisible(false), [])
+  const onSelectWorkingDiff = useCallback((path: string, staged: boolean) => setActiveDiff({ path, staged }), [])
+
   return (
     <div className="app">
       <div className="titlebar" />
@@ -1394,22 +1434,22 @@ export default function App() {
           worktrees={repo.worktrees}
           currentBranch={repo.status?.branch ?? ''}
           selectedRef={selectedRef}
-          onSelectRef={handleSelectRef}
-          onCheckout={handleCheckout}
-          onCheckoutRemote={handleCheckoutRemote}
-          onApplyStash={handleApplyStash}
+          onSelectRef={onSelectRef}
+          onCheckout={onCheckout}
+          onCheckoutRemote={onCheckoutRemote}
+          onApplyStash={onApplyStash}
           onCreateBranchFromTag={handleCreateBranchFromTag}
-          onOpenRepo={repo.methods.handleOpenRepo}
-          onRepoMenu={openRepoLocationMenu}
-          repoMachine={activePeer ? { name: activePeer.name, status: activePeer.status } : null}
+          onOpenRepo={onOpenRepo}
+          onRepoMenu={onRepoMenu}
+          repoMachine={repoMachine}
           onGoHome={repo.methods.handleGoHome}
-          onBranchContextMenu={handleBranchContextMenu}
-          onStashContextMenu={handleStashContextMenu}
-          onTagContextMenu={handleTagContextMenu}
-          onWorktreeClick={repo.methods.switchWorktree}
-          onWorktreeContextMenu={handleWorktreeContextMenu}
-          onWorktreeManage={() => setModal('worktrees')}
-          onRefDrop={handleRefDrop}
+          onBranchContextMenu={onBranchContextMenu}
+          onStashContextMenu={onStashContextMenu}
+          onTagContextMenu={onTagContextMenu}
+          onWorktreeClick={onWorktreeClick}
+          onWorktreeContextMenu={onWorktreeContextMenu}
+          onWorktreeManage={onWorktreeManage}
+          onRefDrop={onRefDrop}
         />
 
         <div className="advanced-bar">
@@ -1455,21 +1495,21 @@ export default function App() {
                       filePath={activeDiff.path}
                       staged={activeDiff.staged}
                       sha={activeDiff.sha ?? null}
-                      onClose={() => setActiveDiff(null)}
-                      onApplied={repo.methods.refresh}
+                      onClose={onCloseDiff}
+                      onApplied={onRefresh}
                     />
                   ) : (
                     <GraphView
                       commits={displayCommits}
                       selectedSha={repo.selectedSha}
-                      selectedShas={new Set(selectedShas)}
+                      selectedShas={selectedShaSet}
                       scrollRequest={scrollRequest}
                       searchMatches={showSearch ? searchMatches : null}
-                      onSelectCommit={handleSelectCommit}
-                      onContextMenu={handleCommitContextMenu}
-                      onRefContextMenu={handleRefContextMenu}
-                      onRefDrop={handleRefDrop}
-                      worktreeBranches={new Set(repo.worktrees.filter(w => !w.isMain).map(w => w.branch))}
+                      onSelectCommit={onSelectCommit}
+                      onContextMenu={onCommitContextMenu}
+                      onRefContextMenu={onRefContextMenu}
+                      onRefDrop={onRefDrop}
+                      worktreeBranches={worktreeBranches}
                       remoteNames={remoteNames}
                       stashes={repo.stashes}
                       refVisibility={refs.visibility}
@@ -1484,8 +1524,8 @@ export default function App() {
                   splitPct={consoleSplitPct}
                   onVDragStart={startConsoleVDrag}
                   onSplitDragStart={startConsoleSplitDrag}
-                  onClose={() => setConsoleVisible(false)}
-                  onCommandDone={repo.methods.refresh}
+                  onClose={onCloseConsole}
+                  onCommandDone={onRefresh}
                 />
               </div>
 
@@ -1526,11 +1566,11 @@ export default function App() {
                     <WorkingTree
                       repoPath={repo.repoPath}
                       status={repo.status}
-                      onRefresh={repo.methods.refresh}
+                      onRefresh={onRefresh}
                       // Close the center-pane diff after committing — the
                       // graph + new commit row is the more useful view.
                       onCommitted={() => { setActiveDiff(null); repo.methods.refresh() }}
-                      onSelectDiff={(path, staged) => setActiveDiff({ path, staged })}
+                      onSelectDiff={onSelectWorkingDiff}
                       // Commit/hook output now streams to the bottom console
                       // (git-activity log) instead of taking over the center —
                       // open the dock so the user sees it.

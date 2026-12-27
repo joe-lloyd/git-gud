@@ -19,7 +19,6 @@ export interface Toast {
 }
 
 export interface ToastApi {
-  toasts: Toast[]
   add: (type: ToastType, title: string, message?: string, action?: ToastAction) => string
   remove: (id: string) => void
   error: (title: string, msg?: string, action?: ToastAction) => string
@@ -37,7 +36,7 @@ let toastCounter = 0
 
 // ── Store (single instance, owned by ToastProvider) ─────────────────────────
 
-function useToastStore(): ToastApi {
+function useToastStore(): { toasts: Toast[]; api: ToastApi } {
   const [toasts, setToasts] = useState<Toast[]>([])
 
   const remove = useCallback((id: string) => {
@@ -71,10 +70,13 @@ function useToastStore(): ToastApi {
   const success = useCallback((title: string, msg?: string, action?: ToastAction) => add('success', title, msg, action), [add])
   const info    = useCallback((title: string, msg?: string, action?: ToastAction) => add('info',    title, msg, action), [add])
 
-  return useMemo(
-    () => ({ toasts, add, remove, error, warning, success, info, progress, resolve }),
-    [toasts, add, remove, error, warning, success, info, progress, resolve],
+  // The api is apart from the list on purpose: it never changes, so showing a
+  // toast re-renders only the container and not everything that can raise one.
+  const api = useMemo(
+    () => ({ add, remove, error, warning, success, info, progress, resolve }),
+    [add, remove, error, warning, success, info, progress, resolve],
   )
+  return { toasts, api }
 }
 
 // ── Provider / hook ──────────────────────────────────────────────────────────
@@ -86,11 +88,11 @@ function useToastStore(): ToastApi {
 const ToastContext = createContext<ToastApi | null>(null)
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const api = useToastStore()
+  const { toasts, api } = useToastStore()
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <ToastContainer toasts={api.toasts} onRemove={api.remove} />
+      <ToastContainer toasts={toasts} onRemove={api.remove} />
     </ToastContext.Provider>
   )
 }

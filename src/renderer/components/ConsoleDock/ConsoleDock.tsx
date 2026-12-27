@@ -49,9 +49,17 @@ export const ConsoleDock: React.FC<ConsoleDockProps> = ({
 
 // ── Left: command console ───────────────────────────────────────────────────
 
-type Line = { stream: 'cmd' | 'stdout' | 'stderr' | 'meta'; text: string }
+type Line = { id: number; stream: 'cmd' | 'stdout' | 'stderr' | 'meta'; text: string }
 
-const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => void }> = ({ repoPath, onCommandDone }) => {
+const appendLine = (lines: Line[], line: Omit<Line, 'id'>): Line[] =>
+  [...lines, { ...line, id: (lines.at(-1)?.id ?? 0) + 1 }].slice(-MAX_CONSOLE_CHUNKS)
+
+const ConsoleLine: React.FC<{ line: Line }> = React.memo(({ line }) => (
+  <div className={`cdock-line cdock-${line.stream}`}>{line.text}</div>
+))
+ConsoleLine.displayName = 'ConsoleLine'
+
+const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => void }> = React.memo(({ repoPath, onCommandDone }) => {
   const [cwd, setCwd] = useState<string | null>(null)
   const [input, setInput] = useState('')
   const [lines, setLines] = useState<Line[]>([])
@@ -75,14 +83,14 @@ const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => 
     const unsub = window.gitApi.onConsoleOutput((e) => {
       if (e.runId !== runIdRef.current) return
       if ('done' in e && e.done) {
-        setLines((l) => cap([...l, { stream: 'meta', text: `↳ exit ${e.exitCode ?? '—'}` }]))
+        setLines((l) => appendLine(l, { stream: 'meta', text: `↳ exit ${e.exitCode ?? '—'}` }))
         setRunId(null)
         // The command may have rewritten history / refs / the working tree —
         // reload app state so the graph and sidebar reflect it immediately.
         onDoneRef.current?.()
         return
       }
-      if ('chunk' in e) setLines((l) => cap([...l, { stream: e.stream, text: e.chunk }]))
+      if ('chunk' in e) setLines((l) => appendLine(l, { stream: e.stream, text: e.chunk }))
     })
     return unsub
   }, [])
@@ -93,8 +101,6 @@ const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => 
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight
   }, [lines])
 
-  const cap = (l: Line[]) => (l.length > MAX_CONSOLE_CHUNKS ? l.slice(l.length - MAX_CONSOLE_CHUNKS) : l)
-
   const run = useCallback(async () => {
     const cmd = input.trim()
     if (!cmd || runId) return
@@ -103,15 +109,15 @@ const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => 
     // back before React commits the setRunId render, and the output listener
     // filters on runIdRef. Without this, that early output is dropped.
     runIdRef.current = id
-    setLines((l) => cap([...l, { stream: 'cmd', text: `$ ${cmd}` }]))
+    setLines((l) => appendLine(l, { stream: 'cmd', text: `$ ${cmd}` }))
     setHistory((h) => [...h, cmd]); setHistIdx(-1); setInput('')
     setRunId(id)
     try {
       const r = await window.gitApi.runConsoleCommand(id, cmd)
-      if (!r.success && r.error) setLines((l) => cap([...l, { stream: 'stderr', text: r.error! }]))
+      if (!r.success && r.error) setLines((l) => appendLine(l, { stream: 'stderr', text: r.error! }))
     } catch (err) {
       // e.g. the IPC handler isn't registered (stale main process) — surface it.
-      setLines((l) => cap([...l, { stream: 'stderr', text: String(err) }]))
+      setLines((l) => appendLine(l, { stream: 'stderr', text: String(err) }))
       runIdRef.current = null
       setRunId(null)
     }
@@ -148,7 +154,7 @@ const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => 
         <button className="cdock-btn" onClick={() => setLines([])} title="Clear">Clear</button>
       </div>
       <div className="cdock-log cdock-cmd-log" ref={bodyRef}>
-        {lines.map((l, i) => <div key={i} className={`cdock-line cdock-${l.stream}`}>{l.text}</div>)}
+        {lines.map((l) => <ConsoleLine key={l.id} line={l} />)}
       </div>
       <div className="cdock-input-row">
         <span className="cdock-prompt">$</span>
@@ -163,7 +169,8 @@ const CommandConsole: React.FC<{ repoPath: string | null; onCommandDone?: () => 
       </div>
     </div>
   )
-}
+})
+CommandConsole.displayName = 'CommandConsole'
 
 // ── Right: git activity log ─────────────────────────────────────────────────
 
@@ -185,7 +192,32 @@ const statusLabel = (e: GitActivity) =>
 const formatEntry = (e: GitActivity) =>
   `[${fmtTime(e.ts)}] $ git ${e.args.join(' ')}\n${e.output}${e.output.endsWith('\n') || !e.output ? '' : '\n'}↳ ${statusLabel(e)} · ${e.durationMs}ms`
 
-const GitActivityConsole: React.FC<{ repoPath: string | null; onClose: () => void }> = ({ repoPath, onClose }) => {
+// Memoized: every refresh appends a dozen or more records, and re-rendering up
+// to 500 entries (each with its full output) for each one adds up.
+const ActivityEntry: React.FC<{ entry: GitActivity; copied: boolean; onCopy: (e: GitActivity) => void }> = React.memo(({ entry: e, copied, onCopy }) => (
+    <div className={`cdock-entry ${e.failed ? (e.expected ? 'warned' : 'failed') : ''}`}>
+      <div className="cdock-cmdline mono">
+        <span className="cdock-time" title={new Date(e.ts).toLocaleString()}>{fmtTime(e.ts)}</span>
+        <span className="cdock-cmdtext">$ git {e.args.join(' ')}</span>
+        <button className={`cdock-entry-copy${copied ? ' is-copied' : ''}`} onClick={() => onCopy(e)} title="Copy this command + output">
+          <Icon name={copied ? 'check' : 'copy'} size={11} />
+        </button>
+      </div>
+      {e.output.trim() && <div className="cdock-output mono">{e.output.replace(/\n+$/, '')}</div>}
+      <div className="cdock-status">
+        <span
+          className={e.failed ? (e.expected ? 'cdock-warn' : 'cdock-fail') : 'cdock-ok'}
+          title={e.failed && e.expected ? 'The app expected this command might fail and handled it — e.g. an untracked file has no index entry to show.' : undefined}
+        >
+          <Icon name={e.failed ? (e.expected ? 'warning' : 'x') : 'check'} size={10} /> {statusLabel(e)}
+        </span>
+        <span className="cdock-dur">{e.durationMs}ms</span>
+      </div>
+    </div>
+))
+ActivityEntry.displayName = 'ActivityEntry'
+
+const GitActivityConsole: React.FC<{ repoPath: string | null; onClose: () => void }> = React.memo(({ repoPath, onClose }) => {
   const [entries, setEntries] = useState<GitActivity[]>([])
   // Default view shows only mutations (rebase, reset, pull…) plus anything
   // that failed — the routine read-polling (status/log/refs on every refresh)
@@ -209,7 +241,10 @@ const GitActivityConsole: React.FC<{ repoPath: string | null; onClose: () => voi
   // Stored oldest→newest (append order); shown newest-first so the latest
   // command is always on top and you scroll DOWN into history. Expected-to-
   // fail probes count as routine reads, not failures worth surfacing.
-  const visible = showReads ? entries : entries.filter((e) => e.kind !== 'read' || (e.failed && !e.expected))
+  const visible = useMemo(
+    () => (showReads ? entries : entries.filter((e) => e.kind !== 'read' || (e.failed && !e.expected))),
+    [entries, showReads],
+  )
   const ordered = useMemo(() => [...visible].reverse(), [visible])
 
   // New entries are inserted at the TOP. If the user is following (near the
@@ -234,13 +269,13 @@ const GitActivityConsole: React.FC<{ repoPath: string | null; onClose: () => voi
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null)
   const copiedEntryTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(copiedEntryTimer.current), [])
-  const copyOne = (e: GitActivity) => {
+  const copyOne = useCallback((e: GitActivity) => {
     navigator.clipboard.writeText(formatEntry(e)).then(() => {
       setCopiedEntryId(e.id)
       window.clearTimeout(copiedEntryTimer.current)
       copiedEntryTimer.current = window.setTimeout(() => setCopiedEntryId(null), 1500)
     }).catch(() => {})
-  }
+  }, [])
 
   return (
     <div className="cdock-inner">
@@ -270,27 +305,10 @@ const GitActivityConsole: React.FC<{ repoPath: string | null; onClose: () => voi
           </div>
         )}
         {ordered.map((e) => (
-          <div key={e.id} className={`cdock-entry ${e.failed ? (e.expected ? 'warned' : 'failed') : ''}`}>
-            <div className="cdock-cmdline mono">
-              <span className="cdock-time" title={new Date(e.ts).toLocaleString()}>{fmtTime(e.ts)}</span>
-              <span className="cdock-cmdtext">$ git {e.args.join(' ')}</span>
-              <button className={`cdock-entry-copy${copiedEntryId === e.id ? ' is-copied' : ''}`} onClick={() => copyOne(e)} title="Copy this command + output">
-                <Icon name={copiedEntryId === e.id ? 'check' : 'copy'} size={11} />
-              </button>
-            </div>
-            {e.output.trim() && <div className="cdock-output mono">{e.output.replace(/\n+$/, '')}</div>}
-            <div className="cdock-status">
-              <span
-                className={e.failed ? (e.expected ? 'cdock-warn' : 'cdock-fail') : 'cdock-ok'}
-                title={e.failed && e.expected ? 'The app expected this command might fail and handled it — e.g. an untracked file has no index entry to show.' : undefined}
-              >
-                <Icon name={e.failed ? (e.expected ? 'warning' : 'x') : 'check'} size={10} /> {statusLabel(e)}
-              </span>
-              <span className="cdock-dur">{e.durationMs}ms</span>
-            </div>
-          </div>
+          <ActivityEntry key={e.id} entry={e} copied={copiedEntryId === e.id} onCopy={copyOne} />
         ))}
       </div>
     </div>
   )
-}
+})
+GitActivityConsole.displayName = 'GitActivityConsole'

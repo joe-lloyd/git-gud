@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import type { BranchData, StashInfo, RemoteInfo, TagInfo, BranchInfo, WorktreeInfo, PeerStatus } from '../../../preload/index'
 import { REF_DRAG_MIME } from '../Graph/GraphView'
 import { Icon, IconName } from '../Icons/Icon'
@@ -41,7 +41,7 @@ interface SidebarProps {
   onRefDrop: (e: React.MouseEvent, source: string, target: string) => void
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps> = React.memo(({
   repoPath,
   branches,
   stashes,
@@ -69,7 +69,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const repoName = repoPath ? repoPath.split(/[/\\]/).filter(Boolean).pop() : null
 
   // Group remote branches by remote (first path segment)
-  const remoteGroups = groupRemoteBranches(branches.remote)
+  const remoteGroups = useMemo(() => groupRemoteBranches(branches.remote), [branches.remote])
+  const localBranches = useMemo(
+    () => sortBranchesCurrentFirst(branches.local, currentBranch),
+    [branches.local, currentBranch],
+  )
 
   // Persisted per-section heights; each divider drag adjusts the section above.
   const [heights, setHeights] = useState<Record<string, number>>(() => {
@@ -126,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <ScrollSection label="LOCAL BRANCHES" count={branches.local.length} height={heights.local}>
           {branches.local.length === 0
             ? <div className="sb-empty">No local branches</div>
-            : sortBranchesCurrentFirst(branches.local, currentBranch).map((b) => (
+            : localBranches.map((b) => (
                 <BranchRow
                   key={b.name}
                   name={b.name}
@@ -246,7 +250,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
     </aside>
   )
-}
+})
+
+Sidebar.displayName = 'Sidebar'
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 

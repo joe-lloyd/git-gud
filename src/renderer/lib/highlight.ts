@@ -169,36 +169,22 @@ function escapeHtml(s: string): string {
 // (highlight.js uses these for sub-language regions) round-trip correctly.
 function splitHighlightedHtml(html: string): string[] {
   const lines: string[] = []
-  let current = ''
   const openTags: string[] = []
-  let i = 0
-  while (i < html.length) {
-    const ch = html[i]
-    if (ch === '<') {
-      const end = html.indexOf('>', i)
-      if (end === -1) {
-        current += html.slice(i)
-        break
-      }
-      const tag = html.slice(i, end + 1)
-      current += tag
-      if (tag.startsWith('</')) {
-        openTags.pop()
-      } else if (!tag.endsWith('/>')) {
-        openTags.push(tag)
-      }
-      i = end + 1
-    } else if (ch === '\n') {
-      for (let j = openTags.length - 1; j >= 0; j--) current += '</span>'
-      lines.push(current)
-      current = openTags.join('')
-      i++
-    } else {
-      current += ch
-      i++
+  let reopened = ''
+  let lineStart = 0
+  for (const m of html.matchAll(/<[^>]*>|\n/g)) {
+    const token = m[0]
+    if (token === '\n') {
+      lines.push(reopened + html.slice(lineStart, m.index) + '</span>'.repeat(openTags.length))
+      reopened = openTags.join('')
+      lineStart = m.index + 1
+    } else if (token.startsWith('</')) {
+      openTags.pop()
+    } else if (!token.endsWith('/>')) {
+      openTags.push(token)
     }
   }
-  lines.push(current)
+  lines.push(reopened + html.slice(lineStart))
   return lines
 }
 
