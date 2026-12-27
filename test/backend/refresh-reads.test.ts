@@ -53,8 +53,21 @@ describe('refresh reads', () => {
     writeFileSync(join(repo, 'b.txt'), 'b\n')
     await git.add('b.txt')
     const status = await service.getStatus()
-    expect(status.staged).toEqual([{ path: 'b.txt', status: 'A', additions: 1, deletions: 0 }])
-    expect(status.unstaged).toEqual([{ path: 'a.txt', status: 'M', additions: 1, deletions: 0 }])
+    expect(status.staged).toEqual([{ path: 'b.txt', status: 'A', add: 1, del: 0 }])
+    expect(status.unstaged).toEqual([{ path: 'a.txt', status: 'M', add: 1, del: 0 }])
+  })
+
+  it('counts lines for a renamed file and for one with a non-ASCII name', async () => {
+    await commitFile(git, repo, 'old.txt', '1\n2\n3\n4\n5\n')
+    await commitFile(git, repo, '日本.txt', 'x\n')
+    await git.mv('old.txt', 'new.txt')
+    writeFileSync(join(repo, 'new.txt'), '1\n2\n3\n4\n5\n6\n')
+    writeFileSync(join(repo, '日本.txt'), 'y\n')
+    await git.add('.')
+    expect((await service.getStatus()).staged).toEqual([
+      { path: 'new.txt', status: 'R', add: 1, del: 0 },
+      { path: '日本.txt', status: 'M', add: 1, del: 1 },
+    ])
   })
 
   it('counts ahead and behind, and reports neither once the upstream is gone', async () => {
