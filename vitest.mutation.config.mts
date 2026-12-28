@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import { resolve } from 'node:path'
 
-const GIT_AND_PEER_LOGIC = 'classify-git-args,forge-guards,forge-protocol,gerrit-utils,parse-raw-log,peer-access,peer-protocol,qr,rebase-plan,redact-auth,update-channel'
+const GIT_AND_PEER_LOGIC = 'change-feed,change-story,classify-git-args,forge-guards,forge-protocol,gerrit-utils,parse-raw-log,peer-access,peer-protocol,qr,rebase-plan,redact-auth,replay-player,update-channel'
 
 // Only the tests that need no repository, server or page: Stryker runs them
 // once for every mutant.

@@ -9,7 +9,9 @@
     "src/main/gerrit-utils.ts",
     "src/main/peer-access.ts",
     "src/main/rebase-plan.ts",
-    "src/main/update-channel.ts"
+    "src/main/update-channel.ts",
+    "src/renderer/lib/changeFeed.ts",
+    "src/renderer/lib/replayPlayer.ts"
   ],
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json",
