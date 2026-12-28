@@ -9,8 +9,8 @@ import { scanForRepos, ConfigRepoAllowList } from '../../src/headless/repos'
 
 describe('headless config', () => {
   it('strips // and /* */ comments but not inside strings; tolerates trailing commas', () => {
-    const src = `{ // c\n "a": "http://x", /* b */ "b": [1,2,], "c": "a\\"//b", }`
-    expect(JSON.parse(stripJsonComments(src))).toEqual({ a: 'http://x', b: [1, 2], c: 'a"//b' })
+    const src = `{ // c\n "a": "http://x", /* b */ "b": [1,2,], "c": "a\\"//b", "d": "a,]", }`
+    expect(JSON.parse(stripJsonComments(src))).toEqual({ a: 'http://x', b: [1, 2], c: 'a"//b', d: 'a,]' })
   })
   it('the generated default config round-trips and is read-only + deny-listed by default', () => {
     const cfg = parseConfig(renderDefaultConfig())

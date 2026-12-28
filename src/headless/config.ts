@@ -130,11 +130,12 @@ export function stripJsonComments(src: string): string {
     if (c === '"') { inStr = true; out += c; i++; continue; }
     if (c === "/" && n === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
     if (c === "/" && n === "*") { i += 2; while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++; i += 2; continue; }
+    // Trailing commas before } or ] are a common JSONC habit.
+    if (c === "}" || c === "]") out = out.replace(/,(\s*)$/, "$1");
     out += c;
     i++;
   }
-  // Trailing commas before } or ] are a common JSONC habit.
-  return out.replace(/,(\s*[}\]])/g, "$1");
+  return out;
 }
 
 export function parseConfig(text: string): HeadlessConfig {
