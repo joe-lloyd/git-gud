@@ -2174,7 +2174,7 @@ export class GitService {
   /**
    * Runs `git rebase -i` with the plan from the rebase dialog, `steps` newest
    * first as shown there. git is handed the todo through GIT_SEQUENCE_EDITOR, and
-   * a reword amends the picked commit with the new message, so no editor ever
+   * a reword picks a copy of the commit with the new message, so no editor ever
    * opens. On conflicts the repo is left mid-rebase and `conflict: true` lets
    * the conflict panel take over.
    */
@@ -2185,16 +2185,7 @@ export class GitService {
       const branch = listed.split("\n").filter(Boolean);
       const plan = planRebase(branch, steps);
       if (plan.kind === "refuse") return { success: false, error: REBASE_REFUSALS[plan.reason] };
-      const todo: string[] = [];
-      for (const [i, step] of plan.oldestFirst.entries()) {
-        if (step.action === "reword") {
-          const file = join(work, `message-${i}.txt`);
-          writeFileSync(file, step.message ?? "");
-          todo.push(`pick ${step.sha}`, `exec git commit --amend --only --allow-empty --no-verify -F "${file}"`);
-        } else {
-          todo.push(`${step.action} ${step.sha}`);
-        }
-      }
+      const todo = await Promise.all(plan.oldestFirst.map((step) => this.rebaseTodoLine(step)));
       const todoFile = join(work, "todo");
       writeFileSync(todoFile, `${todo.join("\n")}\n`);
       // The sequence editor replaces git's todo with ours. It runs under this
@@ -2221,6 +2212,30 @@ export class GitService {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  }
+
+  private async rebaseTodoLine({ sha, action, message = "" }: RebaseStep): Promise<string> {
+    if (action !== "reword") return `${action} ${sha}`;
+    const text = message.trim();
+    return `pick ${text === "" ? sha : await this.copyWithMessage(sha, text)}`;
+  }
+
+  private async copyWithMessage(sha: string, message: string): Promise<string> {
+    const shown = await this.git.raw(["show", "-s", "--no-show-signature", "--date=raw", "--format=%T%x00%P%x00%an%x00%ae%x00%ad", sha]);
+    const [tree = "", parents = "", name, email, date = ""] = shown.trimEnd().split("\0", 5);
+    const signs = await this.git.raw(["config", "--type=bool", "--default=false", "--get", "commit.gpgsign"]);
+    const author = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: `@${date}` };
+    const copy = await simpleGit(this.repoPath)
+      .env({ ...process.env, ...author })
+      .raw([
+        "commit-tree",
+        tree,
+        ...parents.split(" ").filter(Boolean).flatMap((parent) => ["-p", parent]),
+        ...(signs.trim() === "true" ? ["-S"] : []),
+        "-m",
+        message,
+      ]);
+    return copy.trim();
   }
 
   async rebaseTo(sha: string): Promise<{ success: boolean; error?: string }> {

@@ -2038,7 +2038,7 @@
       "count": 1
     },
     "max-statements": {
-      "count": 6
+      "count": 5
     },
     "no-empty-function": {
       "count": 3
@@ -2089,7 +2089,7 @@
       "count": 2
     },
     "typescript/restrict-template-expressions": {
-      "count": 25
+      "count": 24
     },
     "typescript/return-await": {
       "count": 1
