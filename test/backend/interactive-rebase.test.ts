@@ -130,6 +130,34 @@ describe('GitService interactive rebase', () => {
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('not committed\n')
   })
 
+  it.each([
+    { finish: 'rebaseContinue' as const, log: ['third, reworded', 'second', 'initial'] },
+    { finish: 'rebaseSkip' as const, log: ['second', 'initial'] },
+  ])('puts a new message on its own commit only, when $finish follows a conflict', async ({ finish, log }) => {
+    const a = await commit('f.txt', 'one\n', 'first')
+    const b = await commit('b.txt', 'b\n', 'second')
+    const c = await commit('f.txt', 'two\n', 'third')
+    const r = await service.interactiveRebase([
+      { sha: c, action: 'reword', message: 'third, reworded' },
+      { sha: b, action: 'pick' },
+      { sha: a, action: 'drop' },
+    ])
+    expect(r.conflict).toBe(true)
+    await git.add('f.txt')
+    expect(await service[finish]()).toEqual({ success: true })
+    expect(await mainLog()).toEqual(log)
+  })
+
+  it('rewords the first commit, keeps its author and date, and ignores a blank message', async () => {
+    await git.raw(['commit', '--amend', '--no-edit', '--author=Zoë O\'Neil <zoe@example.com>', '--date=2020-02-03T04:05:06+0200'])
+    const root = await git.revparse(['HEAD'])
+    const a = await commit('a.txt', 'a\n', 'add a')
+    const r = await service.interactiveRebase([{ sha: a, action: 'reword', message: ' ' }, { sha: root, action: 'reword', message: 'the start' }])
+    expect(r).toEqual({ success: true })
+    expect(await mainLog()).toEqual(['add a', 'the start'])
+    expect(await git.raw(['log', '-1', '--format=%an|%ae|%aI', 'HEAD~1'])).toBe('Zoë O\'Neil|zoe@example.com|2020-02-03T04:05:06+02:00\n')
+  })
+
   it('answers with an error when the branch has no commits any more', async () => {
     const a = await commit('a.txt', 'a\n', 'add a')
     await git.raw(['checkout', '--orphan', 'fresh'])
