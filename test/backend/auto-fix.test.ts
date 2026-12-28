@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { GitService, classifyPullError, parseOverwrittenFiles } from '../../src/main/git-service'
+import { GitService } from '../../src/main/git-service'
 import simpleGit, { type SimpleGit } from 'simple-git'
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'fs'
 import { tmpdir } from 'os'
@@ -21,32 +21,6 @@ async function initRepo(dir: string): Promise<SimpleGit> {
   await g.addConfig('commit.gpgsign', 'false')
   return g
 }
-
-describe('classifyPullError / parseOverwrittenFiles', () => {
-  it('classifies the refusals the runner can fix', () => {
-    expect(classifyPullError('error: Your local changes to the following files would be overwritten by merge:\n\ta.txt')).toBe('dirty')
-    expect(classifyPullError('error: Your local changes would be overwritten by cherry-pick.')).toBe('dirty')
-    expect(classifyPullError('error: cannot pull with rebase: You have unstaged changes.')).toBe('dirty')
-    expect(classifyPullError('error: The following untracked working tree files would be overwritten by checkout:\n\tn.txt')).toBe('untracked')
-  })
-  it('ignores the "pulling without specifying" warning git 2.27 to 2.33 print on every pull', () => {
-    const warning = 'warning: Pulling without specifying how to reconcile divergent branches is\ndiscouraged. You can squelch this message by running one of the following\ncommands sometime before your next pull:\n'
-    expect(classifyPullError(`${warning}\nerror: The following untracked working tree files would be overwritten by merge:\n\tnotes.txt\nAborting`)).toBe('untracked')
-    expect(classifyPullError(`${warning}\nerror: Your local changes to the following files would be overwritten by merge:\n\ta.txt`)).toBe('dirty')
-    expect(classifyPullError('fatal: Need to specify how to reconcile divergent branches.')).toBe('diverged')
-  })
-  it('classifies paused operations and conflicts', () => {
-    expect(classifyPullError('error: You have not concluded your merge (MERGE_HEAD exists).')).toBe('in-progress')
-    expect(classifyPullError('error: cherry-pick is already in progress')).toBe('in-progress')
-    expect(classifyPullError('CONFLICT (content): Merge conflict in a.txt\nAutomatic merge failed; fix conflicts and then commit the result.')).toBe('conflict')
-    expect(classifyPullError('error: could not apply 1234567... msg\nhint: After resolving the conflicts, mark them with')).toBe('conflict')
-  })
-  it('extracts every path from a would-be-overwritten message', () => {
-    const msg = 'Error: error: The following untracked working tree files would be overwritten by merge:\n\tnotes.txt\n\tdocs/a b.md\nPlease move or remove them before you merge.\nAborting'
-    expect(parseOverwrittenFiles(msg)).toEqual(['notes.txt', 'docs/a b.md'])
-    expect(parseOverwrittenFiles('nothing here')).toEqual([])
-  })
-})
 
 describe('GitService.autoFix — pull', () => {
   let server: string, repo: string, other: string

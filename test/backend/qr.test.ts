@@ -47,9 +47,14 @@ describe('pairing QR payload', () => {
   it('round-trips and validates', () => {
     const fp = Array.from({ length: 32 }, (_, i) => (i * 7 % 256).toString(16).padStart(2, '0').toUpperCase()).join(':')
     const s = pairingQrPayload({ host: 'nas.tail1234.ts.net', port: 47831, fingerprint: fp, code: '123456', alts: ['192.168.1.5'], name: 'nas' })
-    expect(s.startsWith('gitgud-peer://pair?v=1&')).toBe(true)
+    expect(s).toBe(`gitgud-peer://pair?v=1&h=nas.tail1234.ts.net&p=47831&fp=${fp.replaceAll(':', '')}&c=123456&alt=192.168.1.5&n=nas`)
     expect(parsePairingQr(s)).toEqual({ host: 'nas.tail1234.ts.net', port: 47831, fingerprint: fp, code: '123456', alts: ['192.168.1.5'], relay: undefined, name: 'nas' })
-    expect(parsePairingQr('https://example.com')).toBeNull()
-    expect(parsePairingQr(s.replace('c=123456', 'c=12'))).toBeNull()
+    expect(parsePairingQr(` ${s.replace('192.168.1.5', 'a,+b+,').replace('&p=47831', '')} `)).toMatchObject({ port: 47_831, alts: ['a', 'b'] })
+    const bad = [
+      'https://example.com', `x${s}`, s.replace('h=nas.tail1234.ts.net&', ''), s.replace('p=47831', 'p=0'),
+      s.replace('c=123456', 'c=12'), s.replace('c=123456', 'c=1234567'), s.replace('c=123456', 'c=x123456'), s.replace('c=123456', ''),
+      s.replace('fp=', 'fp=A'), s.replace('&c=', 'Z&c='), s.replace(/fp=\w+/, ''),
+    ]
+    expect(bad.filter((text) => parsePairingQr(text) !== null)).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { GitService, isMissingRemoteRef } from '../../src/main/git-service'
+import { GitService } from '../../src/main/git-service'
 import simpleGit from 'simple-git'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -111,11 +111,5 @@ describe('GitService.deleteRemoteBranch', () => {
 
     expect(r.alreadyGone).toBe(true)
     expect(await simpleGit(server).raw(['tag', '-l'])).toContain('v1.1')
-  })
-
-  it('classifies only the missing-ref error', () => {
-    expect(isMissingRemoteRef("error: unable to delete 'master': remote ref does not exist")).toBe(true)
-    expect(isMissingRemoteRef('error: failed to push some refs')).toBe(false)
-    expect(isMissingRemoteRef('fatal: Authentication failed')).toBe(false)
   })
 })

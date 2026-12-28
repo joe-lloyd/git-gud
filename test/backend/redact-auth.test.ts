@@ -28,7 +28,7 @@ describe('redactAuthArgs', () => {
   })
 
   it('leaves ordinary args and non-auth -c configs untouched', () => {
-    const input = ['-c', 'core.autocrlf=false', 'commit', '-m', 'extraheader= in a message']
+    const input = ['-c', 'core.autocrlf=false', 'commit', '-m', 'extraheader= in a message', '-m', `docs: ${GH_ARG}`]
     const { args, secrets } = redactAuthArgs(input)
     expect(args).toEqual(input)
     expect(secrets).toEqual([])
@@ -41,7 +41,12 @@ describe('scrubSecrets', () => {
     const out = `fatal: unable to update url\nheader was ${GH_SECRET}\ncred eC1hY2Nlc3M6Z2hvX2FiYzEyMw== end`
     const scrubbed = scrubSecrets(out, secrets)
     expect(scrubbed).not.toContain('eC1hY2Nlc3M')
-    expect(scrubbed).toContain('fatal: unable to update url')
+    expect(scrubbed).toBe('fatal: unable to update url\nheader was AUTHORIZATION: ␡redacted␡\ncred ␡redacted␡ end')
+  })
+
+  it('hides a header that is one word, and one with several lines', () => {
+    expect(scrubSecrets('sent token123 to host', ['token123'])).toBe('sent AUTHORIZATION: ␡redacted␡ to host')
+    expect(redactAuthArgs([`${GH_ARG}\nX: 1`]).args).toEqual(['http.https://github.com/.extraheader=AUTHORIZATION: ␡redacted␡'])
   })
 
   it('is a no-op when there are no secrets', () => {

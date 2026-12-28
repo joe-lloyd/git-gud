@@ -58,6 +58,8 @@ describe('peer-protocol: method access', () => {
     expect(refusalMessage('pull', true)).toMatch(/read-only/)
     expect(refusalMessage('nope', false)).toMatch(/can't be run on a remote repository/)
     expect(refusalMessage('nope', true)).toMatch(/can't be run/) // unknown is denied regardless
+    expect(refusalMessage('pull', true)).toMatch(/this share is read-only/)
+    expect(refusalMessage('pull', true, 'device')).toMatch(/this device is read-only/)
   })
 
   it('classifies console activity for mirrored RPCs', () => {
@@ -72,6 +74,7 @@ describe('peer-protocol: peer repo URIs', () => {
     expect(uri).toBe('gitgud-peer://abcd1234/Users/joe/Projects/app')
     expect(isPeerRepoPath(uri)).toBe(true)
     expect(parsePeerRepoPath(uri)).toEqual({ peerId: 'abcd1234', remotePath: '/Users/joe/Projects/app' })
+    expect(parsePeerRepoPath(makePeerRepoPath('abcd1234', '/srv/a:/b'))?.remotePath).toBe('/srv/a:/b')
   })
 
   it('round-trips Windows paths and normalizes backslashes', () => {
@@ -85,6 +88,12 @@ describe('peer-protocol: peer repo URIs', () => {
     expect(uri.split(/[/\\]/).filter(Boolean).pop()).toBe('git-gud')
   })
 
+  it('round-trips a Windows network path, such as a WSL repository', () => {
+    const uri = makePeerRepoPath('abcd1234', String.raw`\\wsl$\Ubuntu\home\joe\app`)
+    expect(uri).toBe('gitgud-peer://abcd1234//wsl$/Ubuntu/home/joe/app')
+    expect(parsePeerRepoPath(uri)).toEqual({ peerId: 'abcd1234', remotePath: '//wsl$/Ubuntu/home/joe/app' })
+  })
+
   it('rejects non-peer and malformed inputs', () => {
     expect(isPeerRepoPath('/Users/joe/app')).toBe(false)
     expect(isPeerRepoPath(null)).toBe(false)
@@ -92,6 +101,8 @@ describe('peer-protocol: peer repo URIs', () => {
     expect(parsePeerRepoPath('gitgud-peer://onlyid')).toBeNull()
     expect(parsePeerRepoPath('gitgud-peer://id/')).toBeNull()
     expect(parsePeerRepoPath('/local')).toBeNull()
+    expect(parsePeerRepoPath('/a/longer/local/path')).toBeNull()
+    expect(parsePeerRepoPath('gitgud-peer:///no/id')).toBeNull()
   })
 })
 
@@ -105,12 +116,11 @@ describe('peer-protocol: host:port parsing', () => {
     expect(parseHostPort('http://box:47831/')).toEqual({ host: 'box', port: 47831 })
     expect(parseHostPort('[fe80::1]:5000')).toEqual({ host: 'fe80::1', port: 5000 })
     expect(parseHostPort('[fe80::1]')).toEqual({ host: 'fe80::1', port: 47831 })
+    expect(parseHostPort(' box:1 ')).toEqual({ host: 'box', port: 1 })
   })
   it('rejects garbage', () => {
-    expect(parseHostPort('')).toBeNull()
-    expect(parseHostPort('a:b:c')).toBeNull()
-    expect(parseHostPort('host:99999')).toBeNull()
-    expect(parseHostPort(':47831')).toBeNull()
+    const bad = ['', 'a:b:c', 'a:1:2', 'host:99999', 'host:0', 'host:1.5', ':47831', 'xhttp://box', 'x[::1]:80', '[::1]:80x']
+    expect(bad.filter((text) => parseHostPort(text) !== null)).toEqual([])
   })
 })
 
@@ -120,10 +130,17 @@ describe('peer-protocol: discovery beacon', () => {
     expect(parseBeacon(buf)).toEqual({ t: 'gitgud-peer', v: 1, peerId: 'deadbeefcafe', name: 'Joe’s Mac', port: 47831, version: '1.10.0' })
   })
   it('rejects foreign / malformed datagrams', () => {
+    const beacon = { t: 'gitgud-peer', v: 1, peerId: 'deadbeef', name: 'x', port: 65_535, version: '1.0.0' }
+    expect(parseBeacon(JSON.stringify(beacon))).toEqual(beacon)
     expect(parseBeacon('not json')).toBeNull()
-    expect(parseBeacon(JSON.stringify({ t: 'other' }))).toBeNull()
-    expect(parseBeacon(JSON.stringify({ t: 'gitgud-peer', v: 1, peerId: 'ZZZ', name: 'x', port: 1 }))).toBeNull()
-    expect(parseBeacon(JSON.stringify({ t: 'gitgud-peer', v: 1, peerId: 'deadbeef', name: 'x', port: 70000 }))).toBeNull()
+    const wrong = [
+      { t: 'other' }, { v: '1' }, { peerId: 'ZZZ' }, { peerId: 12_345_678 }, { peerId: 'xdeadbeef' }, { peerId: 'deadbeefx' },
+      { name: 7 }, { port: '1' }, { port: 0 }, { port: 1.5 }, { port: 65_536 },
+    ]
+    expect(wrong.filter((field) => parseBeacon(JSON.stringify({ ...beacon, ...field })) !== null)).toEqual([])
+  })
+  it('accepts a beacon without a version', () => {
+    expect(parseBeacon(JSON.stringify({ t: 'gitgud-peer', v: 1, peerId: 'deadbeef', name: 'x', port: 1 }))?.version).toBe('')
   })
   it('clamps absurd names', () => {
     const b = parseBeacon(JSON.stringify({ t: 'gitgud-peer', v: 1, peerId: 'deadbeef', name: 'x'.repeat(500), port: 1 }))
@@ -144,8 +161,11 @@ describe('peer-protocol: SSE framing', () => {
     ])
   })
   it('tolerates CRLF, comments and malformed data', () => {
+    const split = new SseParser()
+    expect(['data: {"type":"ping"}\r', '\n\r', '\n'].flatMap((chunk) => split.feed(chunk))).toEqual([{ type: 'ping' }])
     const p = new SseParser()
     expect(p.feed(':ok\r\n\r\nevent: x\r\ndata: {bad\r\n\r\ndata: {"type":"ping"}\r\n\r\n')).toEqual([{ type: 'ping' }])
+    expect(p.feed('data: {"type":7}\n\ndata: null\n\n')).toEqual([])
   })
 })
 
@@ -176,20 +196,20 @@ describe('peer-protocol: pairing + tokens', () => {
     l.recordFailure(now += 10)
     expect(l.isLocked(now)).toBe(true)
     expect(l.isLocked(now + 4999)).toBe(true)
-    expect(l.isLocked(now + 5001)).toBe(false)
+    expect(l.isLocked(now + 5000)).toBe(false)
   })
   it('forgets failures outside the window', () => {
     const l = new PairRateLimiter(2, 1000, 5000)
     l.recordFailure(0)
-    l.recordFailure(2000) // first one aged out
-    expect(l.isLocked(2000)).toBe(false)
+    l.recordFailure(1000) // first one aged out
+    expect(l.isLocked(1000)).toBe(false)
   })
 })
 
 describe('peer-protocol: isIpLiteral', () => {
   it('tells IP literals from names', () => {
-    for (const ip of ['192.168.1.20', '100.101.102.103', '::1', 'fe80::1%en0', '[fe80::1]', '2001:db8::5']) expect(isIpLiteral(ip), ip).toBe(true)
-    for (const name of ['studio-pc.tail1234.ts.net', 'my-pc.local', 'localhost', 'box', 'git.example.com']) expect(isIpLiteral(name), name).toBe(false)
+    for (const ip of ['192.168.1.20', '100.101.102.103', ' 10.0.0.1 ', '::1', 'fe80::1%en0', '[fe80::1]', '2001:db8::5']) expect(isIpLiteral(ip), ip).toBe(true)
+    for (const name of ['studio-pc.tail1234.ts.net', 'my-pc.local', 'localhost', 'box', 'cafe', 'git.example.com', 'v10.0.0.1', '10.0.0.1.example.com', 'box::1', '::1.example.com', '::1]0', '0[::1']) expect(isIpLiteral(name), name).toBe(false)
   })
 })
 
@@ -204,23 +224,23 @@ describe('shared package parity', () => {
 })
 
 describe('addresses & limiter (M4)', () => {
-  it('matches CIDRs incl. IPv4-mapped IPv6 and classifies transports', () => {
+  it('matches CIDRs incl. IPv4-mapped IPv6 and tells public addresses from private ones', () => {
     expect(shared.ipInCidr('100.101.5.9', '100.64.0.0/10')).toBe(true)
     expect(shared.ipInCidr('::ffff:192.168.1.7', '192.168.0.0/16')).toBe(true)
     expect(shared.ipInCidr('8.8.8.8', '10.0.0.0/8')).toBe(false)
     expect(shared.ipInCidr('192.168.1.5', '192.168.1.5')).toBe(true)
-    expect(shared.isPublicAddress('203.0.113.4')).toBe(true)
-    expect(shared.isPublicAddress('0.0.0.0')).toBe(true)
-    expect(shared.isPublicAddress('127.0.0.1')).toBe(false)
-    expect(shared.isPublicAddress('100.70.1.1')).toBe(false)
-    expect(shared.isPublicAddress('192.168.0.9')).toBe(false)
-    expect(shared.classifyTransport('127.0.0.1')).toBe('tunnel')
-    expect(shared.classifyTransport('nas.tail1234.ts.net')).toBe('tailnet')
-    expect(shared.classifyTransport('100.64.3.3')).toBe('tailnet')
-    expect(shared.classifyTransport('192.168.1.20')).toBe('lan')
-    expect(shared.classifyTransport('my-pc.local')).toBe('lan')
-    expect(shared.classifyTransport('git.example.com')).toBe('wan')
-    expect(shared.classifyTransport('relay://r.example.com/abc')).toBe('relay')
+    expect(shared.ipInCidr(' 10.0.0.1 ', ' 10.0.0.0/8 ')).toBe(true)
+    expect(shared.ipInCidr('FD7A::1', ' fd7a::1 ')).toBe(true)
+    expect(shared.ipInCidr('fd7a::2', 'fd7a::1')).toBe(false)
+    expect(shared.ipInCidr('::1', '0.0.0.0/0')).toBe(false)
+    expect(shared.ipInCidr('1::ffff:10.0.0.1', '110.0.0.0/8')).toBe(false)
+    const badAddresses = ['1.2.3.4.5', 'x1.2.3.4', '1.2.3.4x', '1.2.3.300', 'box']
+    expect(badAddresses.filter((bad) => shared.ipInCidr(bad, '0.0.0.0/1'))).toEqual([])
+    expect(badAddresses.filter((bad) => shared.ipInCidr('0.0.0.0', bad))).toEqual([])
+    expect(['33', '-1', '8.5', 'x'].filter((bits) => shared.ipInCidr('10.0.0.0', `10.0.0.0/${bits}`))).toEqual([])
+    const open = ['203.0.113.4', '0.0.0.0', '::', '::ffff:8.8.8.8', '2001:db8::1', '2001:fc::1']
+    const closed = ['127.0.0.1', '100.70.1.1', '10.1.1.1', '172.16.0.1', '192.168.0.9', '169.254.1.1', '::1', '::ffff:10.0.0.1', 'FE80::1', 'fc00::1', 'fd00::1', 'git.example.com']
+    expect([...open, ...closed].filter((address) => shared.isPublicAddress(address))).toEqual(open)
   })
   it('escalates lockouts 1→2→4… minutes up to an hour and resets on success', () => {
     const l = new shared.PairRateLimiter(2, 60_000, 60_000)
@@ -234,4 +254,43 @@ describe('addresses & limiter (M4)', () => {
     l.reset(); l.recordFailure(now); l.recordFailure(now)
     expect(l.lockedFor(now)).toBe(60_000)
   })
+})
+
+describe('peer-protocol: relay', () => {
+  const id = 'ab'.repeat(8)
+  const print = 'CD'.repeat(32)
+
+  it('builds the route clients dial, replacing a machine that is already in it', () => {
+    expect(shared.relayRouteFor(` relay://r.example.com:1#${print} `, id)).toBe(`relay://r.example.com:1/${id}#${print}`)
+    expect(shared.relayRouteFor('relay://r.example.com//', id)).toBe(`relay://r.example.com/${id}`)
+    expect(shared.relayRouteFor(`relay://r.example.com/${'0'.repeat(16)}#${print}`, id)).toBe(`relay://r.example.com/${id}#${print}`)
+    expect(shared.relayRouteFor(`relay://${'0'.repeat(16)}/more`, id)).toBe(`relay://${'0'.repeat(16)}/more/${id}`)
+    expect([undefined, null, '', '  '].filter((none) => shared.relayRouteFor(none, id) !== undefined)).toEqual([])
+  })
+
+  it('reads a relay address, with or without machine and fingerprint', () => {
+    expect(shared.parseRelayUrl(' relay://r.example.com ')).toEqual({ host: 'r.example.com', port: 47833, peerId: undefined, fingerprint: undefined })
+    expect(shared.parseRelayUrl(`relay://r:5/${id}#${'cd:'.repeat(31)}cd`)).toEqual({ host: 'r', port: 5, peerId: id, fingerprint: print })
+    const bad = ['', 'r.example.com', 'xrelay://r', 'relay://r:0', `relay://r/${id}/more`, 'relay://r#short']
+    expect(bad.filter((text) => shared.parseRelayUrl(text) !== null)).toEqual([])
+  })
+
+  it('tells a relay address from any other', () => {
+    expect(shared.isRelayAddress('relay://r')).toBe(true)
+    expect(['r.example.com', 'see relay://', '', null, undefined].filter((other) => shared.isRelayAddress(other))).toEqual([])
+  })
+
+  it('ignores control lines that are not frames', () => {
+    expect(['not json', 'null', '{"t":7}', '{}'].filter((line) => shared.parseRelayFrame(line) !== null)).toEqual([])
+  })
+})
+
+it.each([
+  ['tunnel', ['127.0.0.1', 'localhost', '::1', ' LOCALHOST ']],
+  ['tailnet', ['nas.tail1234.ts.net', '100.64.3.3']],
+  ['lan', ['192.168.1.20', 'my-pc.local', 'printer.lan', 'box.home', 'nas']],
+  ['wan', ['git.example.com', '8.8.8.8', '2001:db8::5']],
+  ['relay', ['relay://r.example.com/abc']],
+])('knows that a %s address is one', (kind, hosts) => {
+  expect(hosts.filter((host) => shared.classifyTransport(host) !== kind)).toEqual([])
 })

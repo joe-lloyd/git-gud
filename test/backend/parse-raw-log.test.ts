@@ -38,6 +38,29 @@ describe('parseRawLog Change-Id field', () => {
   })
 })
 
+const raw = (...fields: string[]) => `COMMIT_SEP\n${fields.join(FS)}\n`
+
+describe('parseRawLog', () => {
+  it('reads every field, trimmed, and every kind of ref', () => {
+    const refs = ' HEAD -> main, origin/main, tag: v1.0,, refs/stash '
+    expect(parseRawLog(raw(` ${SHA_A} `, ` ${SHA_B}  ${SHA_A} `, ' Ann ', ' ann@example.com ', ' 2026-08-01T10:00:00Z ', refs, '', ` a ${FS} b `))).toEqual([{
+      sha: SHA_A, shortSha: 'aaaaaaa', parents: [SHA_B, SHA_A], author: 'Ann', email: 'ann@example.com',
+      date: '2026-08-01T10:00:00Z', timestamp: Date.UTC(2026, 7, 1, 10), refs: ['HEAD', 'main', 'origin/main', 'tag: v1.0', 'refs/stash'], message: `a ${FS} b`,
+    }])
+  })
+
+  it('reads a commit with nothing but a sha', () => {
+    expect(parseRawLog(`${raw('1234567')}COMMIT_SEP\n  \n${raw('short')}`)).toEqual([
+      { sha: '1234567', shortSha: '1234567', parents: [], author: '', email: '', date: '', timestamp: 0, refs: [], message: '' },
+    ])
+  })
+
+  it('leaves out the commits a stash is made of, and only those', () => {
+    const subjects = ['index on main: 1234567 x', 'untracked files on main: 1234567 x', 'fix the index on main', 'keep untracked files on disk']
+    expect(parseRawLog(subjects.map((subject) => block(SHA_A, '', subject)).join('')).map(({ message }) => message)).toEqual(subjects.slice(2))
+  })
+})
+
 describe('parseChangeIdField', () => {
   it('takes the last of several Change-Ids (Gerrit honors the last trailer)', () => {
     const first = 'I' + '1'.repeat(40)
@@ -50,6 +73,9 @@ describe('parseChangeIdField', () => {
 
   it('rejects values not shaped like a Change-Id', () => {
     expect(parseChangeIdField('not-a-change-id')).toBeUndefined()
+    expect(parseChangeIdField(`x${CHANGE_ID}`)).toBeUndefined()
+    expect(parseChangeIdField(`${CHANGE_ID}0`)).toBeUndefined()
+    expect(parseChangeIdField(` ${CHANGE_ID}  ${CHANGE_ID} `)).toBe(CHANGE_ID)
     expect(parseChangeIdField('')).toBeUndefined()
     expect(parseChangeIdField('   ')).toBeUndefined()
   })

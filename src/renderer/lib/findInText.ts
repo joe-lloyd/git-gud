@@ -10,6 +10,12 @@ export interface TextMatch {
   end: number
 }
 
+function foldCase(text: string): string {
+  const lower = text.toLowerCase()
+  if (lower.length === text.length) return lower
+  return Array.from(text, (character) => (character.toLowerCase().length === character.length ? character.toLowerCase() : character)).join('')
+}
+
 /**
  * Case-insensitive literal search over a list of lines. Matches never cross a
  * line boundary and never overlap (the scan resumes after each hit), so the
@@ -17,10 +23,10 @@ export interface TextMatch {
  */
 export function findInLines(lines: readonly string[], query: string): TextMatch[] {
   if (query === '') return []
-  const q = query.toLowerCase()
+  const q = foldCase(query)
   const out: TextMatch[] = []
   for (let i = 0; i < lines.length; i++) {
-    const hay = lines[i].toLowerCase()
+    const hay = foldCase(lines[i] ?? '')
     let from = 0
     while (from <= hay.length - q.length) {
       const at = hay.indexOf(q, from)

@@ -7,7 +7,7 @@
     "src/relay/main.ts",
     "scripts/release-qr.ts"
   ],
-  "supportEntry": ["src/renderer/test/setup.ts", "scripts/*.{mjs,cjs}", "house-rules.mjs"],
+  "supportEntry": ["src/renderer/test/setup.ts", "vitest.mutation.config.mts", "scripts/*.{mjs,cjs}", "house-rules.mjs"],
   "ignoreDependencies": ["@gitgud/peer-protocol", "react", "react-dom"],
   "duplication": {
     "minTokens": 50,

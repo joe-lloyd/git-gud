@@ -223,7 +223,7 @@ export function refusalMessage(method: string, readOnly: boolean, scope: "host" 
 // what TabBar/Sidebar show — is still the folder name.
 
 export function makePeerRepoPath(peerId: string, remotePath: string): string {
-  const normalized = remotePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  const normalized = remotePath.replace(/\\/g, "/").replace(/^\//, "");
   return `${PEER_URI_SCHEME}${peerId}/${normalized}`;
 }
 
@@ -292,7 +292,7 @@ function ipv4ToInt(ip: string): number | null {
   if (!m) return null;
   const parts = m.slice(1).map(Number);
   if (parts.some((n) => n > 255)) return null;
-  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+  return (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
 }
 
 // IPv4 CIDR match ("10.0.0.0/8", "100.64.0.0/10", "192.168.1.5" = /32).
@@ -301,14 +301,14 @@ function ipv4ToInt(ip: string): number | null {
 export function ipInCidr(ip: string, cidr: string): boolean {
   const addr = ip.replace(/^::ffff:/i, "");
   const [base, bitsStr] = cidr.trim().split("/");
-  if (addr.includes(":") || base.includes(":")) return addr.toLowerCase() === base.toLowerCase();
+  if (addr.includes(":")) return addr.toLowerCase() === base.toLowerCase();
   const a = ipv4ToInt(addr), b = ipv4ToInt(base);
   if (a === null || b === null) return false;
   const bits = bitsStr === undefined ? 32 : Number(bitsStr);
   if (!Number.isInteger(bits) || bits < 0 || bits > 32) return false;
   if (bits === 0) return true;
-  const mask = (~0 << (32 - bits)) >>> 0;
-  return ((a & mask) >>> 0) === ((b & mask) >>> 0);
+  const mask = ~0 << (32 - bits);
+  return (a & mask) === (b & mask);
 }
 
 export function ipInAnyCidr(ip: string, cidrs: string[]): boolean {
@@ -321,8 +321,7 @@ export const TAILNET_CIDRS = ["100.64.0.0/10"];
 // Is this address one we'd call "public" (reachable from the internet)?
 export function isPublicAddress(host: string): boolean {
   const h = host.replace(/^::ffff:/i, "");
-  if (h === "::1" || h === "::" || h === "0.0.0.0") return h === "0.0.0.0" || h === "::"; // wildcard binds count as public
-  if (!isIpLiteral(h)) return false; // names are resolved later; caller decides
+  if (h === "::1" || !isIpLiteral(h)) return false; // names are resolved later; the wildcard binds count as public
   if (h.includes(":")) return !/^(fe80|fc|fd)/i.test(h); // link-local / ULA are private
   return !ipInAnyCidr(h, [...PRIVATE_CIDRS, ...TAILNET_CIDRS]);
 }
@@ -352,7 +351,7 @@ export function parseBeacon(text: string): Beacon | null {
     const j = JSON.parse(text);
     if (!j || j.t !== "gitgud-peer" || typeof j.v !== "number") return null;
     if (typeof j.peerId !== "string" || !/^[0-9a-f]{8,64}$/.test(j.peerId)) return null;
-    if (typeof j.name !== "string" || typeof j.port !== "number") return null;
+    if (typeof j.name !== "string") return null;
     if (!Number.isInteger(j.port) || j.port < 1 || j.port > 65535) return null;
     return {
       t: "gitgud-peer",
@@ -378,7 +377,7 @@ export function encodeSseEvent(ev: PeerEvent): string {
 export class SseParser {
   private buf = "";
   feed(chunk: string): PeerEvent[] {
-    this.buf += chunk.replace(/\r\n/g, "\n");
+    this.buf = (this.buf + chunk).replace(/\r\n/g, "\n");
     const out: PeerEvent[] = [];
     let idx: number;
     while ((idx = this.buf.indexOf("\n\n")) !== -1) {
@@ -387,12 +386,11 @@ export class SseParser {
       const data = block
         .split("\n")
         .filter((l) => l.startsWith("data:"))
-        .map((l) => l.slice(5).trimStart())
+        .map((l) => l.slice(5))
         .join("\n");
-      if (!data) continue;
       try {
         const ev = JSON.parse(data);
-        if (ev && typeof ev.type === "string") out.push(ev as PeerEvent);
+        if (typeof ev.type === "string") out.push(ev as PeerEvent);
       } catch {
         // malformed frame — skip
       }
@@ -414,7 +412,7 @@ export function isIpLiteral(host: string): boolean {
 }
 
 export function parseHostPort(input: string, defaultPort = DEFAULT_SERVER_PORT): { host: string; port: number } | null {
-  const s = input.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const s = input.trim().replace(/^https?:\/\//i, "").replace(/\/.*/, "");
   if (!s) return null;
   const v6 = s.match(/^\[([^\]]+)\](?::(\d+))?$/);
   if (v6) {
@@ -456,7 +454,7 @@ export function pairingQrPayload(p: PairingQrPayload): string {
 }
 
 export function parsePairingQr(text: string): PairingQrPayload | null {
-  const m = /^gitgud-peer:\/\/pair\?(.*)$/.exec(text.trim());
+  const m = /^gitgud-peer:\/\/pair\?(.*)/.exec(text.trim());
   if (!m) return null;
   const q = new URLSearchParams(m[1]);
   const host = q.get("h") ?? "", port = Number(q.get("p") ?? DEFAULT_SERVER_PORT), fpHex = (q.get("fp") ?? "").toUpperCase(), code = q.get("c") ?? "";
@@ -512,7 +510,7 @@ export function relayRouteFor(relayUrl: string | null | undefined, peerId: strin
   const u = relayUrl.trim();
   if (!u) return undefined;
   const hash = u.includes("#") ? "#" + u.split("#")[1] : "";
-  const base = u.replace(/#.*$/, "").replace(/\/+$/, "").replace(/\/[0-9a-f]{8,64}$/, "");
+  const base = u.replace(/#.*/, "").replace(/\/+$/, "").replace(/\/[0-9a-f]{8,64}$/, "");
   return `${base}/${peerId}${hash}`;
 }
 
