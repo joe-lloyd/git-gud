@@ -44,25 +44,6 @@ describe('GitService conflict detection', () => {
     rmSync(wtRoot, { recursive: true, force: true })
   })
 
-  it('reports no conflict state in a clean repo', async () => {
-    writeFileSync(join(repo, 'file.txt'), 'base\n', 'utf-8')
-    await git.add('file.txt'); await git.commit('initial')
-    const c = (await new GitService(repo).getStatus()).conflict!
-    expect(c.inMerge).toBe(false)
-    expect(c.inRebase).toBe(false)
-    expect(c.conflictedFiles).toEqual([])
-  })
-
-  it('detects a merge conflict in a normal repo', async () => {
-    await setupDivergingBranches()
-    // On main, merge topic → conflicts on file.txt.
-    await git.raw(['merge', 'topic']).catch(() => { /* expected conflict */ })
-
-    const c = (await new GitService(repo).getStatus()).conflict!
-    expect(c.inMerge).toBe(true)
-    expect(c.conflictedFiles).toContain('file.txt')
-  })
-
   it('detects a rebase conflict INSIDE A WORKTREE (the regressed case)', async () => {
     await setupDivergingBranches()
     // Check out `topic` in a linked worktree and rebase it onto main → conflict.

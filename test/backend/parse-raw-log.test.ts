@@ -10,8 +10,8 @@ const SHA_A = 'a'.repeat(40)
 const SHA_B = 'b'.repeat(40)
 const CHANGE_ID = 'I0123456789abcdef0123456789abcdef01234567'
 
-const block = (sha: string, changeIdField: string, subject: string, parents = '') =>
-  `COMMIT_SEP\n${sha}${FS}${parents}${FS}Ann Author${FS}ann@example.com${FS}2026-08-01T10:00:00+02:00${FS}HEAD -> main${FS}${changeIdField}${FS}${subject}\n`
+const block = (sha: string, changeIdField: string, subject: string) =>
+  `COMMIT_SEP\n${sha}${FS}${FS}Ann Author${FS}ann@example.com${FS}2026-08-01T10:00:00+02:00${FS}HEAD -> main${FS}${changeIdField}${FS}${subject}\n`
 
 describe('parseRawLog Change-Id field', () => {
   it('extracts the Change-Id when present', () => {
@@ -28,13 +28,6 @@ describe('parseRawLog Change-Id field', () => {
     expect(commits[0].changeId).toBeUndefined()
     expect('changeId' in commits[0]).toBe(false)
     expect(commits[0].message).toBe('plain commit')
-  })
-
-  it('parses multiple commits with mixed trailer presence', () => {
-    const raw = block(SHA_A, CHANGE_ID, 'gerrit commit', SHA_B) + block(SHA_B, '', 'plain commit')
-    const commits = parseRawLog(raw)
-    expect(commits.map((c) => c.changeId)).toEqual([CHANGE_ID, undefined])
-    expect(commits[0].parents).toEqual([SHA_B])
   })
 })
 

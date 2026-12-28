@@ -12,10 +12,8 @@ describe('wordRanges', () => {
   })
   it('merges adjacent changed tokens into one range', () => {
     const r = wordRanges('return `Hello, ${name}!`', 'return `Hi ${name}, welcome back`')
-    // "Hello," → one range covering "Hello,"; the other side has "Hi" and ", welcome back"
-    expect(r.a.length).toBeGreaterThanOrEqual(1)
-    expect(r.a[0][0]).toBe(8)
-    expect(r.b.some(([s, e]) => 'Hi ${name}, welcome back'.slice(0, 2) === 'Hi' && s === 8 && e >= 10)).toBe(true)
+    // "Hello," is one range; the other side has "Hi" and ", welcome back"
+    expect(r).toEqual({ a: [[8, 14], [22, 23]], b: [[8, 10], [18, 32]] })
   })
   it('treats whitespace as its own token so indentation changes show', () => {
     const r = wordRanges('  x = 1', '    x = 1')

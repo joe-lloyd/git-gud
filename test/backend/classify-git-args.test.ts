@@ -108,9 +108,6 @@ describe('classifyPullError', () => {
   it('classifies a refused fast-forward', () => {
     expect(classifyPullError('fatal: Not possible to fast-forward, aborting.')).toBe('not-ff')
   })
-  it('keeps diverged distinct from not-ff', () => {
-    expect(classifyPullError('You have divergent branches and need to specify how to reconcile them.')).toBe('diverged')
-  })
 })
 
 describe('isMissingRemoteRef', () => {

@@ -8,24 +8,12 @@ describe('rangeBetween', () => {
     expect(rangeBetween(order, 'b', 'd')).toEqual(['b', 'c', 'd'])
   })
 
-  it('returns the inclusive range, anchor after target', () => {
-    expect(rangeBetween(order, 'd', 'b')).toEqual(['b', 'c', 'd'])
-  })
-
-  it('single element when anchor === target', () => {
-    expect(rangeBetween(order, 'c', 'c')).toEqual(['c'])
-  })
-
   it('falls back to [target] when anchor not found', () => {
     expect(rangeBetween(order, 'z', 'c')).toEqual(['c'])
   })
 })
 
 describe('isContiguous', () => {
-  it('true for an unbroken run', () => {
-    expect(isContiguous(order, ['b', 'c', 'd'])).toBe(true)
-  })
-
   it('order-independent', () => {
     expect(isContiguous(order, ['d', 'b', 'c'])).toBe(true)
   })

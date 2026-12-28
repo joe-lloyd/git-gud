@@ -1166,9 +1166,6 @@
     "unicorn-js/no-unnecessary-parameters": {
       "count": 1
     },
-    "unicorn-js/no-unreadable-for-of-expression": {
-      "count": 1
-    },
     "unicorn/numeric-separators-style": {
       "count": 1
     },
@@ -1176,7 +1173,7 @@
       "count": 2
     },
     "vitest/no-conditional-in-test": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/companion/test/reach.test.ts": {
@@ -5968,19 +5965,8 @@
     }
   },
   "src/renderer/test/highlight.test.ts": {
-    "house/no-comments": {
-      "count": 6
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "vitest/no-conditional-in-test": {
       "count": 2
-    }
-  },
-  "src/renderer/test/peerPath.test.ts": {
-    "house/no-comments": {
-      "count": 1
     }
   },
   "src/renderer/test/refFilter.test.ts": {
@@ -5996,7 +5982,7 @@
   },
   "src/renderer/test/refs.test.ts": {
     "house/no-comments": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-non-null-assertion": {
       "count": 4
@@ -6372,7 +6358,7 @@
   },
   "test/backend/git-service-bulk.test.ts": {
     "house/no-comments": {
-      "count": 23
+      "count": 18
     },
     "max-lines-per-function": {
       "count": 1
@@ -6393,7 +6379,7 @@
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 8
+      "count": 7
     },
     "unicorn/prefer-node-protocol": {
       "count": 3
@@ -6407,25 +6393,25 @@
   },
   "test/backend/git-service-conflict.test.ts": {
     "house/no-comments": {
-      "count": 10
+      "count": 8
     },
     "typescript/no-non-null-assertion": {
-      "count": 3
+      "count": 1
     },
     "unicorn-js/prefer-await": {
-      "count": 2
+      "count": 1
     },
     "unicorn/import-style": {
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 3
+      "count": 1
     },
     "unicorn/prefer-node-protocol": {
       "count": 3
     },
     "unicorn/text-encoding-identifier-case": {
-      "count": 4
+      "count": 3
     }
   },
   "test/backend/git-service-large-files.test.ts": {
@@ -6450,7 +6436,7 @@
   },
   "test/backend/git-service.test.ts": {
     "house/no-comments": {
-      "count": 23
+      "count": 20
     },
     "max-lines-per-function": {
       "count": 1
@@ -6468,7 +6454,7 @@
       "count": 3
     },
     "unicorn/text-encoding-identifier-case": {
-      "count": 3
+      "count": 2
     },
     "vitest/max-nested-describe": {
       "count": 2
@@ -6702,9 +6688,6 @@
     "house/no-comments": {
       "count": 3
     },
-    "max-params": {
-      "count": 1
-    },
     "unicorn-js/prefer-string-repeat": {
       "count": 1
     },
@@ -6761,7 +6744,7 @@
   },
   "test/backend/peer-protocol.test.ts": {
     "house/no-comments": {
-      "count": 3
+      "count": 2
     },
     "no-regex-spaces": {
       "count": 1
@@ -6769,14 +6752,8 @@
     "unicorn/import-style": {
       "count": 1
     },
-    "unicorn/no-array-sort": {
-      "count": 4
-    },
     "unicorn/numeric-separators-style": {
-      "count": 9
-    },
-    "unicorn/prefer-array-find": {
-      "count": 1
+      "count": 8
     },
     "unicorn/prefer-module": {
       "count": 1
@@ -6785,7 +6762,7 @@
       "count": 2
     },
     "unicorn/prefer-string-raw": {
-      "count": 2
+      "count": 1
     },
     "vitest/no-conditional-in-test": {
       "count": 2
@@ -7258,7 +7235,7 @@
   },
   "test/companion/companion-client.test.ts": {
     "house/no-comments": {
-      "count": 12
+      "count": 9
     },
     "max-lines-per-function": {
       "count": 1
@@ -7342,7 +7319,7 @@
       "count": 1
     },
     "unicorn/max-nested-calls": {
-      "count": 4
+      "count": 1
     },
     "unicorn/no-useless-undefined": {
       "count": 1
@@ -7351,7 +7328,7 @@
       "count": 1
     },
     "unicorn/prefer-node-protocol": {
-      "count": 7
+      "count": 6
     },
     "unicorn/prefer-string-replace-all": {
       "count": 4
@@ -7655,12 +7632,6 @@
   "test/frontend/conflict-diff.test.ts": {
     "house/no-comments": {
       "count": 6
-    },
-    "typescript/prefer-string-starts-ends-with": {
-      "count": 1
-    },
-    "vitest/no-conditional-in-test": {
-      "count": 2
     }
   },
   "test/frontend/no-native-confirm.test.ts": {
@@ -7691,7 +7662,7 @@
   },
   "test/frontend/useGitRepo.test.ts": {
     "house/no-comments": {
-      "count": 19
+      "count": 16
     },
     "house/no-internal-mocks": {
       "count": 1

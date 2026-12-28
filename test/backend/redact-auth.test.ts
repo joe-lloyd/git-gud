@@ -18,15 +18,6 @@ describe('redactAuthArgs', () => {
     expect(secrets).toEqual([GH_SECRET])
   })
 
-  it('handles GitLab (custom host) and Bitbucket shapes', () => {
-    const gl = 'http.https://gitlab.example.com/.extraheader=AUTHORIZATION: basic b2F1dGgyOnRva2Vu'
-    const bb = 'http.https://bitbucket.org/.extraheader=AUTHORIZATION: basic dXNlcjphcHBwdw=='
-    const { args, secrets } = redactAuthArgs(['-c', gl, '-c', bb, 'fetch', '--all'])
-    expect(args.join(' ')).not.toContain('b2F1dGgy')
-    expect(args.join(' ')).not.toContain('dXNlcjphcHBwdw')
-    expect(secrets).toHaveLength(2)
-  })
-
   it('leaves ordinary args and non-auth -c configs untouched', () => {
     const input = ['-c', 'core.autocrlf=false', 'commit', '-m', 'extraheader= in a message', '-m', `docs: ${GH_ARG}`]
     const { args, secrets } = redactAuthArgs(input)

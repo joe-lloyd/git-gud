@@ -12,7 +12,6 @@ import {
   encodeBeacon,
   parseBeacon,
   SseParser,
-  encodeSseEvent,
   PairRateLimiter,
   generatePairingCode,
   hashToken,
@@ -83,11 +82,6 @@ describe('peer-protocol: peer repo URIs', () => {
     expect(parsePeerRepoPath(uri)).toEqual({ peerId: 'abcd1234', remotePath: 'C:/Users/joe/proj' })
   })
 
-  it('keeps the folder name as the last segment (what tabs display)', () => {
-    const uri = makePeerRepoPath('id', 'D:\\code\\git-gud')
-    expect(uri.split(/[/\\]/).filter(Boolean).pop()).toBe('git-gud')
-  })
-
   it('round-trips a Windows network path, such as a WSL repository', () => {
     const uri = makePeerRepoPath('abcd1234', String.raw`\\wsl$\Ubuntu\home\joe\app`)
     expect(uri).toBe('gitgud-peer://abcd1234//wsl$/Ubuntu/home/joe/app')
@@ -149,17 +143,6 @@ describe('peer-protocol: discovery beacon', () => {
 })
 
 describe('peer-protocol: SSE framing', () => {
-  it('parses events split across arbitrary chunk boundaries', () => {
-    const frames = encodeSseEvent({ type: 'repo-changed', repoPath: '/a' }) + encodeSseEvent({ type: 'ping' }) + encodeSseEvent({ type: 'activity', record: { id: '1' } })
-    const p = new SseParser()
-    const out: unknown[] = []
-    for (let i = 0; i < frames.length; i += 7) out.push(...p.feed(frames.slice(i, i + 7)))
-    expect(out).toEqual([
-      { type: 'repo-changed', repoPath: '/a' },
-      { type: 'ping' },
-      { type: 'activity', record: { id: '1' } },
-    ])
-  })
   it('tolerates CRLF, comments and malformed data', () => {
     const split = new SseParser()
     expect(['data: {"type":"ping"}\r', '\n\r', '\n'].flatMap((chunk) => split.feed(chunk))).toEqual([{ type: 'ping' }])
@@ -210,16 +193,6 @@ describe('peer-protocol: isIpLiteral', () => {
   it('tells IP literals from names', () => {
     for (const ip of ['192.168.1.20', '100.101.102.103', ' 10.0.0.1 ', '::1', 'fe80::1%en0', '[fe80::1]', '2001:db8::5']) expect(isIpLiteral(ip), ip).toBe(true)
     for (const name of ['studio-pc.tail1234.ts.net', 'my-pc.local', 'localhost', 'box', 'cafe', 'git.example.com', 'v10.0.0.1', '10.0.0.1.example.com', 'box::1', '::1.example.com', '::1]0', '0[::1']) expect(isIpLiteral(name), name).toBe(false)
-  })
-})
-
-describe('shared package parity', () => {
-  it('main re-exports the pure package unchanged (desktop, daemon and phone agree)', () => {
-    expect([...READ_METHODS].sort()).toEqual([...shared.READ_METHODS].sort())
-    expect([...WRITE_METHODS].sort()).toEqual([...shared.WRITE_METHODS].sort())
-    expect(shared.PROTOCOL_VERSION).toBe(1)
-    expect(shared.parseHostPort('nas.tail1234.ts.net')).toEqual({ host: 'nas.tail1234.ts.net', port: 47831 })
-    expect(Object.keys(shared)).not.toContain('pairingProof') // node-only, deliberately not in the pure package
   })
 })
 

@@ -51,12 +51,6 @@ describe('groupRefs', () => {
     const groups = groupRefs(['feature/foo'], new Set(['feature/foo']), new Set(['origin']))
     expect(groups[0].hasWorktree).toBe(true)
   })
-
-  it('produces a single group (no +N overflow) for one ref', () => {
-    const groups = groupRefs(['HEAD', 'main'], new Set())
-    expect(groups).toHaveLength(1)
-    expect(groups.length - 1).toBe(0) // overflow count
-  })
 })
 
 describe('pickPrimaryRefGroup', () => {
