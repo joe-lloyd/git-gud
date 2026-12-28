@@ -396,6 +396,18 @@ const REBASE_REFUSALS: Record<RebaseRefusal, string> = {
   "squashes-oldest": "The oldest commit can't be squashed: there's no earlier commit in the list to fold it into.",
 };
 
+const SEQUENCE_EDITOR = `
+const { copyFileSync, readFileSync } = require("fs");
+const { dirname, join } = require("path");
+const todo = process.argv[2];
+const tip = readFileSync(join(dirname(todo), "orig-head"), "utf8").trim();
+if (tip !== process.env.GITGUD_REBASE_TIP) {
+  console.error(process.env.GITGUD_REBASE_STALE);
+  process.exit(1);
+}
+copyFileSync(process.env.GITGUD_REBASE_TODO, todo);
+`;
+
 export class GitService {
   private git: SimpleGit;
   private repoPath: string;
@@ -2167,12 +2179,12 @@ export class GitService {
    * the conflict panel take over.
    */
   async interactiveRebase(steps: RebaseStep[]): Promise<{ success: boolean; error?: string; conflict?: boolean }> {
-    const listed = await this.git.raw(["rev-list", "--max-count", String(steps.length), "HEAD"]);
-    const branch = listed.split("\n").filter(Boolean);
-    const plan = planRebase(branch, steps);
-    if (plan.kind === "refuse") return { success: false, error: REBASE_REFUSALS[plan.reason] };
     const work = mkdtempSync(join(tmpdir(), "gitgud-rebase-"));
     try {
+      const listed = await this.git.raw(["rev-list", "--max-count", String(steps.length), "HEAD"]);
+      const branch = listed.split("\n").filter(Boolean);
+      const plan = planRebase(branch, steps);
+      if (plan.kind === "refuse") return { success: false, error: REBASE_REFUSALS[plan.reason] };
       const todo: string[] = [];
       for (const [i, step] of plan.oldestFirst.entries()) {
         if (step.action === "reword") {
@@ -2188,7 +2200,7 @@ export class GitService {
       // The sequence editor replaces git's todo with ours. It runs under this
       // process's own runtime, so it works the same on every platform.
       const editor = join(work, "sequence-editor.js");
-      writeFileSync(editor, "require('fs').copyFileSync(process.env.GITGUD_REBASE_TODO, process.argv[2])\n");
+      writeFileSync(editor, SEQUENCE_EDITOR);
       const oldest = branch.at(-1)!;
       const isRoot = !(await this.git.raw(["rev-list", "--parents", "-n", "1", oldest])).trim().includes(" ");
       await this.git
@@ -2197,6 +2209,8 @@ export class GitService {
           GIT_SEQUENCE_EDITOR: `"${process.execPath}" "${editor}"`,
           ELECTRON_RUN_AS_NODE: "1",
           GITGUD_REBASE_TODO: todoFile,
+          GITGUD_REBASE_TIP: branch[0],
+          GITGUD_REBASE_STALE: REBASE_REFUSALS.stale,
           GIT_EDITOR: "true",
         })
         .raw(["rebase", "-i", "--autostash", isRoot ? "--root" : `${oldest}^`]);

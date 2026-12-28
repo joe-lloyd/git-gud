@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { GitService } from '../../src/main/git-service'
 import simpleGit, { type SimpleGit } from 'simple-git'
-import { mkdtempSync, writeFileSync, rmSync } from 'fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -112,6 +113,27 @@ describe('GitService interactive rebase', () => {
     expect(r.success).toBe(false)
     expect(r.error).toMatch(/branch has changed/)
     expect(await mainLog()).toEqual(['made in a terminal', 'add b', 'add a', 'initial'])
+  })
+
+  it('keeps a commit that lands between reading the branch and starting the rebase', async () => {
+    const a = await commit('a.txt', 'a\n', 'add a')
+    const b = await commit('b.txt', 'b\n', 'add b')
+    writeFileSync(join(repo, 'a.txt'), 'not committed\n')
+    const land = vi.fn<() => void>().mockImplementationOnce(() => {
+      execFileSync('git', ['commit', '--allow-empty', '-m', 'just in time'], { cwd: repo })
+    })
+    const watched = new GitService(repo, undefined, land)
+    const r = await watched.interactiveRebase([{ sha: a, action: 'pick' }, { sha: b, action: 'pick' }])
+    expect(r).toMatchObject({ success: false, conflict: false })
+    expect(r.error).toMatch(/branch has changed/)
+    expect(await mainLog()).toEqual(['just in time', 'add b', 'add a', 'initial'])
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('not committed\n')
+  })
+
+  it('answers with an error when the branch has no commits any more', async () => {
+    const a = await commit('a.txt', 'a\n', 'add a')
+    await git.raw(['checkout', '--orphan', 'fresh'])
+    expect(await service.interactiveRebase([{ sha: a, action: 'pick' }])).toMatchObject({ success: false, conflict: false })
   })
 
   it('refuses to squash the oldest commit, before touching anything', async () => {
