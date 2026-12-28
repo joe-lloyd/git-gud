@@ -24,6 +24,10 @@ on:
         type: boolean
         default: false
 
+# Two runs for one release would replace each other's files.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
 permissions:
   contents: write  # needed for electron-builder to create the GitHub Release
 
@@ -82,6 +86,7 @@ jobs:
     uses: ./.github/workflows/mac.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
+      ref: ${{ inputs.tag || github.sha }}
       machine: macos-26-intel
   mac_second:
     name: Mac app, second try
@@ -90,6 +95,7 @@ jobs:
     uses: ./.github/workflows/mac.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
+      ref: ${{ inputs.tag || github.sha }}
       machine: macos-15-intel
   mac_third:
     name: Mac app, third try
@@ -98,6 +104,7 @@ jobs:
     uses: ./.github/workflows/mac.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
+      ref: ${{ inputs.tag || github.sha }}
       machine: macos-15
 
   # Runs after all three platform builds have published to the *draft*
@@ -248,6 +255,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - name: Delete unused blockmaps + write download guide
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -316,8 +324,9 @@ jobs:
           Full walkthrough: https://joe-lloyd.github.io/git-gud/install/macos — updates are unaffected either way; the in-app updater downloads directly, so it never re-triggers Gatekeeper.
 
           All other files (\`.zip\`, \`latest-*.yml\`, \`.blockmap\`) belong to the in-app auto-updater — no need to download them."
-          # Everything is uploaded: make the release visible. Only now does it
+          # Make the release visible once every file is there. Only then does it
           # become "latest" for the updaters (drafts are invisible to them).
+          bash scripts/check-release-files.sh "$VERSION" < <(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name')
           if [[ "$VERSION" == *-* ]]; then
             gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease
           else
