@@ -85,6 +85,12 @@ describe('peer-protocol: peer repo URIs', () => {
     expect(uri.split(/[/\\]/).filter(Boolean).pop()).toBe('git-gud')
   })
 
+  it('round-trips a Windows network path, such as a WSL repository', () => {
+    const uri = makePeerRepoPath('abcd1234', String.raw`\\wsl$\Ubuntu\home\joe\app`)
+    expect(uri).toBe('gitgud-peer://abcd1234//wsl$/Ubuntu/home/joe/app')
+    expect(parsePeerRepoPath(uri)).toEqual({ peerId: 'abcd1234', remotePath: '//wsl$/Ubuntu/home/joe/app' })
+  })
+
   it('rejects non-peer and malformed inputs', () => {
     expect(isPeerRepoPath('/Users/joe/app')).toBe(false)
     expect(isPeerRepoPath(null)).toBe(false)
@@ -144,6 +150,8 @@ describe('peer-protocol: SSE framing', () => {
     ])
   })
   it('tolerates CRLF, comments and malformed data', () => {
+    const split = new SseParser()
+    expect(['data: {"type":"ping"}\r', '\n\r', '\n'].flatMap((chunk) => split.feed(chunk))).toEqual([{ type: 'ping' }])
     const p = new SseParser()
     expect(p.feed(':ok\r\n\r\nevent: x\r\ndata: {bad\r\n\r\ndata: {"type":"ping"}\r\n\r\n')).toEqual([{ type: 'ping' }])
   })

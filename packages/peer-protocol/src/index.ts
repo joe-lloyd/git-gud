@@ -223,7 +223,7 @@ export function refusalMessage(method: string, readOnly: boolean, scope: "host" 
 // what TabBar/Sidebar show — is still the folder name.
 
 export function makePeerRepoPath(peerId: string, remotePath: string): string {
-  const normalized = remotePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  const normalized = remotePath.replace(/\\/g, "/").replace(/^\//, "");
   return `${PEER_URI_SCHEME}${peerId}/${normalized}`;
 }
 
@@ -378,7 +378,7 @@ export function encodeSseEvent(ev: PeerEvent): string {
 export class SseParser {
   private buf = "";
   feed(chunk: string): PeerEvent[] {
-    this.buf += chunk.replace(/\r\n/g, "\n");
+    this.buf = (this.buf + chunk).replace(/\r\n/g, "\n");
     const out: PeerEvent[] = [];
     let idx: number;
     while ((idx = this.buf.indexOf("\n\n")) !== -1) {
