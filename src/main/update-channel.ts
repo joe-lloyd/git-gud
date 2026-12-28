@@ -11,8 +11,6 @@
 
 export type UpdateChannel = "stable" | "dev";
 
-export const UPDATE_CHANNELS: UpdateChannel[] = ["stable", "dev"];
-
 export function isUpdateChannel(v: unknown): v is UpdateChannel {
   return v === "stable" || v === "dev";
 }
@@ -55,7 +53,7 @@ function parse(v: string): { core: number[]; pre: string[] } {
   const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?/.exec(v.trim());
   if (!m) return { core: [0, 0, 0], pre: [] };
   return {
-    core: [m[1], m[2], m[3]].map((n) => parseInt(n ?? "0", 10) || 0),
+    core: [m[1], m[2], m[3]].map((n) => Number(n ?? 0)),
     pre: m[4] ? m[4].split(".") : [],
   };
 }
@@ -80,7 +78,7 @@ export function pickRelease(releases: GitHubRelease[], channel: UpdateChannel): 
   for (const r of releases) {
     if (r.draft) continue;
     if (r.prerelease && channel !== "dev") continue;
-    if (!/^v?\d+\.\d+/.test(r.tag_name)) continue;
+    if (!/^v?\d+\.\d/.test(r.tag_name)) continue;
     if (!best || compareVersions(best.tag_name, r.tag_name) < 0) best = r;
   }
   return best;

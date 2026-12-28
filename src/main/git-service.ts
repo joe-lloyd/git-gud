@@ -179,7 +179,7 @@ const REDACTED = "AUTHORIZATION: ␡redacted␡";
 export function redactAuthArgs(args: string[]): { args: string[]; secrets: string[] } {
   const secrets: string[] = [];
   const safe = args.map((a) => {
-    const m = /^(http\.[^=]*\.extraheader=)([\s\S]+)$/i.exec(a);
+    const m = /^(http\.[^=]*\.extraheader=)([\s\S]+)/i.exec(a);
     if (!m) return a;
     secrets.push(m[2]);
     return `${m[1]}${REDACTED}`;
@@ -2749,7 +2749,7 @@ function conflictStateFrom(controlFiles: ReadonlySet<ControlFile>, conflictedFil
 const INDEX_LOCK_RE = /Unable to create '.*[\\/]index\.lock': File exists/i;
 
 export function isIndexLockError(msg: unknown): boolean {
-  return INDEX_LOCK_RE.test(String(msg ?? ""));
+  return INDEX_LOCK_RE.test(String(msg));
 }
 
 // ── Pull error classifier ─────────────────────────────────────────────────────
@@ -2766,7 +2766,7 @@ export function classifyPullError(msg: string): string {
   if (/not possible to fast-forward/i.test(msg)) return "not-ff";
   if (/your local changes (to the following files )?would be overwritten/i.test(msg)) return "dirty";
   if (/please commit your changes or stash them before you (merge|rebase|pull|switch)/i.test(msg)) return "dirty";
-  if (/cannot (pull with rebase|rebase|cherry-pick|revert|merge)?:? ?you have (unstaged|uncommitted) changes/i.test(msg)) return "dirty";
+  if (/cannot (pull with rebase|rebase|cherry-pick|revert|merge): you have (unstaged|uncommitted) changes/i.test(msg)) return "dirty";
   if (/(index|working tree) contains uncommitted changes/i.test(msg)) return "dirty";
   // git's refusal, not the "Pulling without specifying how to reconcile divergent branches is
   // discouraged" warning that git 2.27 to 2.33 print on every pull, even one that fast-forwards.
@@ -2807,21 +2807,18 @@ export function isMissingRemoteRef(msg: string): boolean {
 export function parseRawLog(raw: string): CommitNode[] {
   const FS = "\x1f";
   const commits: CommitNode[] = [];
-  const blocks = raw.split("COMMIT_SEP\n").filter((b) => b.trim());
 
-  for (const block of blocks) {
+  for (const block of raw.split("COMMIT_SEP\n")) {
     // Fields: sha \x1f parents \x1f author \x1f email \x1f date \x1f refs
     //         \x1f change-id trailer \x1f message
-    const parts = block.trimEnd().split(FS);
+    const parts = block.split(FS);
     const sha = parts[0]?.trim() || "";
     if (!sha || sha.length < 7) continue;
 
-    const parentLine = parts[1]?.trim() || "";
-    const parents = parentLine ? parentLine.split(" ").filter(Boolean) : [];
+    const parents = (parts[1] ?? "").split(/\s+/).filter(Boolean);
     const author   = parts[2]?.trim() || "";
     const email    = parts[3]?.trim() || "";
     const date     = parts[4]?.trim() || "";
-    const refsRaw  = parts[5]?.trim() || "";
     const changeId = parseChangeIdField(parts[6] ?? "");
     const message  = parts.slice(7).join(FS).trim();
 
@@ -2837,21 +2834,8 @@ export function parseRawLog(raw: string): CommitNode[] {
     }
 
     // Parse refs: e.g. "HEAD -> main, origin/main, tag: v1.0"
-    const refs: string[] = [];
-    if (refsRaw) {
-      for (const part of refsRaw.split(",")) {
-        const t = part.trim();
-        if (!t) continue;
-        if (t.startsWith("HEAD -> ")) {
-          refs.push("HEAD");
-          refs.push(t.replace("HEAD -> ", ""));
-        } else if (t.startsWith("tag: ")) {
-          refs.push(t);
-        } else {
-          refs.push(t);
-        }
-      }
-    }
+    const refs = (parts[5] ?? "").split(",").map((ref) => ref.trim()).filter(Boolean)
+      .flatMap((ref) => (ref.startsWith("HEAD -> ") ? ["HEAD", ref.slice("HEAD -> ".length)] : [ref]));
 
     commits.push({
       sha,
@@ -2862,7 +2846,7 @@ export function parseRawLog(raw: string): CommitNode[] {
       date,
       timestamp: date ? new Date(date).getTime() : 0,
       parents,
-      refs: refs.filter(Boolean),
+      refs,
       ...(changeId ? { changeId } : {}),
     });
   }
@@ -2875,8 +2859,5 @@ export function parseRawLog(raw: string): CommitNode[] {
 // too old for `%(trailers:key=…)` echoes the format specifier literally;
 // treat that (or anything not shaped like a Change-Id) as absent.
 export function parseChangeIdField(field: string): string | undefined {
-  const tokens = field.trim().split(/\s+/).filter(Boolean);
-  const last = tokens[tokens.length - 1];
-  if (!last || !/^I[0-9a-fA-F]{8,40}$/.test(last)) return undefined;
-  return last;
+  return /(?:^|\s)(I[0-9a-fA-F]{8,40})\s*$/.exec(field)?.[1];
 }

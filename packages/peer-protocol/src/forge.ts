@@ -140,7 +140,8 @@ export function parseBotComment(body: string): { headline?: string; focus: strin
       continue;
     }
     if (inFocus) {
-      if (/^[-*]\s+/.test(l)) focus.push(l.replace(/^[-*]\s+/, ""));
+      const bullet = /^[-*]\s+(.+)/.exec(l)?.[1];
+      if (bullet) focus.push(bullet);
       else if (l && !l.startsWith("<!--")) inFocus = false;
       continue;
     }
@@ -158,132 +159,58 @@ export type DiffSlice = { path: string; previous?: string; status: PullFileStatu
  * changes, binaries and C-quoted paths.
  */
 export function splitUnifiedDiff(diff: string): DiffSlice[] {
-  const text = diff.replace(/\r\n/g, "\n");
-  const out: DiffSlice[] = [];
-  const starts: number[] = [];
-  const re = /^diff --git /gm;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) starts.push(m.index);
-  for (let i = 0; i < starts.length; i++) {
-    const chunk = text.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : text.length).replace(/\n+$/, "");
-    out.push(parseFileChunk(chunk));
-  }
-  return out;
+  return diff
+    .replaceAll("\r\n", "\n")
+    .split(/^(?=diff --git )/m)
+    .filter((chunk) => chunk.startsWith("diff --git "))
+    .map((chunk) => parseFileChunk(chunk.replace(/\n$/, "")));
 }
 
 function parseFileChunk(chunk: string): DiffSlice {
-  const lines = chunk.split("\n");
-  const header = parseGitHeader(lines[0]);
-  let oldPath = header?.a, newPath = header?.b;
+  const [head = "", ...hunks] = chunk.split(/^(?=@@ )/m);
+  const headLines = head.split("\n");
+  const hunkLines = hunks.flatMap((hunk) => hunk.split("\n"));
+  let oldPath = pathUnlessRenamed(headLines[0] ?? "");
+  let newPath = oldPath;
   let status: PullFileStatus = "modified";
   let binary = false;
-  let add = 0, del = 0;
-  let inHunk = false;
-  let oldLeft = 0, newLeft = 0;
-  for (let i = 1; i < lines.length; i++) {
-    const l = lines[i];
-    if (inHunk && (oldLeft > 0 || newLeft > 0)) {
-      if (l.startsWith("+")) { add++; newLeft--; }
-      else if (l.startsWith("-")) { del++; oldLeft--; }
-      else if (l.startsWith("\\")) { /* no newline marker */ }
-      else { oldLeft--; newLeft--; }
-      continue;
-    }
-    inHunk = false;
-    const h = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(l);
-    if (h) { inHunk = true; oldLeft = h[1] === undefined ? 1 : Number(h[1]); newLeft = h[2] === undefined ? 1 : Number(h[2]); continue; }
+  for (const l of headLines) {
     if (l.startsWith("new file mode")) status = "added";
     else if (l.startsWith("deleted file mode")) status = "deleted";
     else if (l.startsWith("rename from ")) { status = "renamed"; oldPath = unquotePath(l.slice(12)); }
-    else if (l.startsWith("rename to ")) { status = "renamed"; newPath = unquotePath(l.slice(10)); }
+    else if (l.startsWith("rename to ")) newPath = unquotePath(l.slice(10));
     else if (l.startsWith("copy from ")) { status = "copied"; oldPath = unquotePath(l.slice(10)); }
-    else if (l.startsWith("copy to ")) { status = "copied"; newPath = unquotePath(l.slice(8)); }
-    else if (l.startsWith("--- ")) { const p = stripPrefix(unquotePath(l.slice(4)), "a/"); if (p !== "/dev/null") oldPath = p; else status = "added"; }
-    else if (l.startsWith("+++ ")) { const p = stripPrefix(unquotePath(l.slice(4)), "b/"); if (p !== "/dev/null") newPath = p; else status = "deleted"; }
+    else if (l.startsWith("copy to ")) newPath = unquotePath(l.slice(8));
     else if (l.startsWith("Binary files ") || l === "GIT binary patch") binary = true;
   }
-  const path = (status === "deleted" ? oldPath ?? newPath : newPath ?? oldPath) ?? "";
-  const slice: DiffSlice = { path, status, binary, add, del, patch: chunk };
-  if ((status === "renamed" || status === "copied") && oldPath && oldPath !== path) slice.previous = oldPath;
+  const add = hunkLines.filter((l) => l.startsWith("+")).length;
+  const del = hunkLines.filter((l) => l.startsWith("-")).length;
+  const slice: DiffSlice = { path: newPath, status, binary, add, del, patch: chunk };
+  if (oldPath !== newPath) slice.previous = oldPath;
   return slice;
 }
 
-// `diff --git a/x b/x` — paths may be C-quoted, and unquoted ones may contain
-// spaces (then a and b are equal, so split in the middle).
-function parseGitHeader(line: string): { a: string; b: string } | null {
-  const rest = line.replace(/^diff --git /, "");
-  if (rest.startsWith('"')) {
-    const end = closingQuote(rest, 0);
-    const a = unquotePath(rest.slice(0, end + 1));
-    const bRaw = rest.slice(end + 2);
-    return { a: stripPrefix(a, "a/"), b: stripPrefix(unquotePath(bRaw), "b/") };
-  }
-  const qb = rest.indexOf(' "b/');
-  if (qb >= 0) return { a: stripPrefix(rest.slice(0, qb), "a/"), b: stripPrefix(unquotePath(rest.slice(qb + 1)), "b/") };
-  if (rest.startsWith("a/")) {
-    const half = (rest.length - 1) / 2;
-    if (Number.isInteger(half) && rest.slice(half, half + 3) === " b/" && rest.slice(2, half) === rest.slice(half + 3)) {
-      return { a: rest.slice(2, half), b: rest.slice(half + 3) };
-    }
-    const sp = rest.indexOf(" b/");
-    if (sp > 0) return { a: rest.slice(2, sp), b: rest.slice(sp + 3) };
-  }
-  return null;
+function pathUnlessRenamed(header: string): string {
+  const sides = header.slice("diff --git ".length);
+  return unquotePath(sides.slice((sides.length + 1) / 2)).slice("b/".length);
 }
 
-function closingQuote(s: string, open: number): number {
-  for (let i = open + 1; i < s.length; i++) {
-    if (s[i] === "\\") { i++; continue; }
-    if (s[i] === '"') return i;
-  }
-  return s.length - 1;
-}
+const ESCAPES = new Map([["n", "\n"], ["t", "\t"], ["r", "\r"], ["b", "\b"], ["f", "\f"], ["v", "\v"], ["a", "\u{7}"]]);
 
-function stripPrefix(p: string, prefix: string): string {
-  return p.startsWith(prefix) ? p.slice(prefix.length) : p;
-}
-
-const ESCAPES: Record<string, number> = { n: 10, t: 9, r: 13, b: 8, f: 12, v: 11, a: 7, "\\": 92, '"': 34 };
-
-/** git's C-style path quoting: `"a/caf\303\251.txt"` → `a/café.txt`. Unquoted input passes through (minus a trailing tab git adds for spaces). */
+/** git's C-style path quoting: `"a/caf\303\251.txt"` → `a/café.txt`. Unquoted input passes through. */
 export function unquotePath(s: string): string {
-  const t = s.replace(/\t$/, "");
-  if (!(t.startsWith('"') && t.endsWith('"') && t.length >= 2)) return t;
-  const bytes: number[] = [];
-  const body = t.slice(1, -1);
-  for (let i = 0; i < body.length; i++) {
-    const c = body[i];
-    if (c !== "\\") { for (const b of utf8(c)) bytes.push(b); continue; }
-    const n = body[i + 1];
-    if (/[0-7]/.test(n ?? "")) { bytes.push(parseInt(body.slice(i + 1, i + 4), 8) & 0xff); i += 3; continue; }
-    bytes.push(ESCAPES[n] ?? n.charCodeAt(0)); i++;
-  }
-  return decodeUtf8(bytes);
+  if (!/^"[^]*"$/.test(s)) return s;
+  return s.slice(1, -1).replaceAll(/(?:\\[0-3][0-7]{2})+|\\([^])/g, (escapes: string, letter?: string) =>
+    letter === undefined ? decodeUtf8OrLatin1(escapes) : ESCAPES.get(letter) ?? letter);
 }
 
-function utf8(ch: string): number[] {
-  const cp = ch.codePointAt(0)!;
-  if (cp < 0x80) return [cp];
-  if (cp < 0x800) return [0xc0 | (cp >> 6), 0x80 | (cp & 63)];
-  if (cp < 0x10000) return [0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63)];
-  return [0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63)];
-}
-
-// Minimal UTF-8 decoder (no TextDecoder dependency on any runtime). Invalid
-// sequences become U+FFFD.
-function decodeUtf8(b: number[]): string {
-  let s = "";
-  for (let i = 0; i < b.length; ) {
-    const x = b[i];
-    let cp = 0xfffd, n = 1;
-    if (x < 0x80) cp = x;
-    else if (x >> 5 === 6 && i + 1 < b.length) { cp = ((x & 31) << 6) | (b[i + 1] & 63); n = 2; }
-    else if (x >> 4 === 14 && i + 2 < b.length) { cp = ((x & 15) << 12) | ((b[i + 1] & 63) << 6) | (b[i + 2] & 63); n = 3; }
-    else if (x >> 3 === 30 && i + 3 < b.length) { cp = ((x & 7) << 18) | ((b[i + 1] & 63) << 12) | ((b[i + 2] & 63) << 6) | (b[i + 3] & 63); n = 4; }
-    s += String.fromCodePoint(cp);
-    i += n;
+function decodeUtf8OrLatin1(escapes: string): string {
+  const bytes = escapes.slice(1).split("\\").map((octal) => Number.parseInt(octal, 8));
+  try {
+    return decodeURIComponent(bytes.map((byte) => `%${byte.toString(16).padStart(2, "0")}`).join(""));
+  } catch {
+    return String.fromCodePoint(...bytes);
   }
-  return s;
 }
 
 /** Cut a patch at a line boundary so it stays under `max` characters. */
@@ -294,10 +221,7 @@ export function truncatePatch(patch: string, max = FORGE_MAX_FILE_PATCH_CHARS): 
 }
 
 export function countLines(s: string): number {
-  if (!s) return 0;
-  let n = 1;
-  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 10) n++;
-  return n;
+  return s === "" ? 0 : s.split("\n").length;
 }
 
 // ── Runtime guards (phone side) ─────────────────────────────────────────
@@ -308,7 +232,7 @@ export function countLines(s: string): number {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isNum = (v: unknown): v is number => Number.isFinite(v);
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 const optStr = (v: unknown) => v === undefined || isStr(v);
 const STATES = new Set(["pending", "success", "error", "failure", "warning", "skipped"]);

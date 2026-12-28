@@ -68,7 +68,6 @@ export function parseGitReview(content: string): {
   let inGerrit = false;
   for (const rawLine of content.split("\n")) {
     const line = rawLine.trim();
-    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
     const section = /^\[([^\]]+)\]$/.exec(line);
     if (section) {
       inGerrit = section[1].trim().toLowerCase() === "gerrit";
@@ -95,11 +94,10 @@ export function urlLooksLikeGerrit(url: string): boolean {
   if (/:29418(\/|$)/.test(url.trim())) return true;
   const parsed = parseRemoteUrl(url);
   if (!parsed) return false;
-  if (parsed.port === "29418") return true;
   if (/(^|[.-])gerrit([.-]|$)/i.test(parsed.host)) return true;
   if (/(^|\.)googlesource\.com$/i.test(parsed.host)) return true;
   if (/^review\./i.test(parsed.host) || /-review\./i.test(parsed.host)) return true;
-  if (/(^|\/)gerrit(\/|$)/i.test(parsed.path)) return true;
+  if (/\/gerrit(\/|$)/i.test(parsed.path)) return true;
   if (/^\/a\//.test(parsed.path) && parsed.protocol.startsWith("http")) return true;
   return false;
 }
@@ -114,7 +112,7 @@ export function parseRemoteUrl(
   if (full) {
     return { protocol: full[1], host: full[2], port: full[3], path: full[4] ?? "/" };
   }
-  const scp = /^(?:[^@/]+@)?([^/:]+):(.+)$/.exec(trimmed);
+  const scp = /^(?:[^@/]+@)?([^/:]+):(.+)/.exec(trimmed);
   if (scp && !trimmed.includes("://")) {
     return { protocol: "ssh", host: scp[1], path: "/" + scp[2] };
   }
@@ -164,18 +162,15 @@ export function detectGerrit(repoPath: string, remotes: RemoteInfo[]): GerritDet
 
   // 1) .gitreview — authoritative when present.
   try {
-    const reviewPath = join(repoPath, ".gitreview");
-    if (fs.existsSync(reviewPath)) {
-      const parsed = parseGitReview(fs.readFileSync(reviewPath, "utf-8"));
-      if (parsed.host || parsed.project) {
-        signals.push(".gitreview");
-        if (parsed.host) host = `https://${parsed.host}`;
-        project = parsed.project;
-        defaultBranch = parsed.defaultBranch;
-      }
+    const parsed = parseGitReview(fs.readFileSync(join(repoPath, ".gitreview"), "utf-8"));
+    if (parsed.host || parsed.project) {
+      signals.push(".gitreview");
+      if (parsed.host) host = `https://${parsed.host}`;
+      project = parsed.project;
+      defaultBranch = parsed.defaultBranch;
     }
   } catch {
-    /* unreadable — skip the signal */
+    /* missing or unreadable — skip the signal */
   }
 
   // 2) Remote URL heuristics.
@@ -196,13 +191,10 @@ export function detectGerrit(repoPath: string, remotes: RemoteInfo[]): GerritDet
 
   // 3) commit-msg hook that inserts a Change-Id.
   try {
-    const hookPath = join(repoPath, ".git", "hooks", "commit-msg");
-    if (fs.existsSync(hookPath)) {
-      const hook = fs.readFileSync(hookPath, "utf-8");
-      if (hook.includes("Change-Id")) signals.push("commit-msg-hook");
-    }
+    const hook = fs.readFileSync(join(repoPath, ".git", "hooks", "commit-msg"), "utf-8");
+    if (hook.includes("Change-Id")) signals.push("commit-msg-hook");
   } catch {
-    /* unreadable — skip the signal */
+    /* missing or unreadable — skip the signal */
   }
 
   // Signal 4 (Change-Id trailers in recent commits) is evaluated renderer-side
@@ -279,18 +271,17 @@ export function cookieHeaderForHost(
   host: string,
   nowMs: number = Date.now(),
 ): string | undefined {
-  const hostname = host.replace(/^\w+:\/\//, "").replace(/[:/].*$/, "").toLowerCase();
+  const hostname = host.replace(/^\w+:\/\//, "").replace(/[:/].*/, "").toLowerCase();
   const cookies: string[] = [];
   for (const rawLine of cookieFileContent.split("\n")) {
     const line = rawLine.replace(/^#HttpOnly_/i, "");
-    if (!line.trim() || line.startsWith("#")) continue;
     const parts = line.split("\t");
     if (parts.length < 7) continue;
     const domain = parts[0].trim().toLowerCase();
     const expires = Number(parts[4]);
     const name = parts[5].trim();
     const value = parts.slice(6).join("\t").trim();
-    if (!domain || !name) continue;
+    if (!name) continue;
     if (Number.isFinite(expires) && expires > 0 && expires * 1000 < nowMs) continue;
     const bare = domain.replace(/^\./, "");
     const matches = hostname === bare || hostname.endsWith(`.${bare}`);
