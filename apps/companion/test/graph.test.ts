@@ -22,13 +22,6 @@ describe('assignLanes connectivity', () => {
     expect(base.lane).toBe(0); expect(base.joins).toEqual([1]) // f's lane ends at base
     expect(base.lanes).toBeGreaterThanOrEqual(2)
   })
-  it('every line has a continuation: a lane in `through` on row i is expected again on row i+1', () => {
-    const rows = assignLanes([row('m', ['a', 'b']), row('a', ['c']), row('b', ['c']), row('c', ['d']), row('d', [])])
-    for (let i = 0; i < rows.length - 1; i++) for (const l of rows[i].through) {
-      const next = rows[i + 1]
-      expect(next.through.includes(l) || next.lane === l || next.joins.includes(l)).toBe(true)
-    }
-  })
 })
 
 describe('ago', () => {

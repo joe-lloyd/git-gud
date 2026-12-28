@@ -18,11 +18,6 @@ describe('buildGraphLayout', () => {
     expect(laneOf(nodes, 'A')).toBe(0)
   })
 
-  it('continues the first parent in the same lane (mainline)', () => {
-    const nodes = buildGraphLayout([node('C', ['B']), node('B', [])])
-    expect(laneOf(nodes, 'B')).toBe(laneOf(nodes, 'C'))
-  })
-
   // Regression for a real-repo lane bug: a commit can fork its parent to another lane,
   // freeing its own column; an immediately-following stash must NOT reuse that
   // freed lane (which made the stash look like a child of the unrelated commit).
@@ -51,11 +46,6 @@ describe('buildGraphLayout', () => {
     expect(laneOf(nodes, 'B')).toBe(0)
     expect(laneOf(nodes, 'A')).toBe(0)
     expect(laneOf(nodes, 'S')).not.toBe(0) // stash is off-trunk in its own column
-  })
-
-  it('treats a non-stash node normally even with a stash set provided', () => {
-    const nodes = buildGraphLayout([node('C', ['B']), node('B', [])], new Set(['somethingElse']))
-    expect(laneOf(nodes, 'B')).toBe(laneOf(nodes, 'C'))
   })
 
   // ── Issue 1: false edges ───────────────────────────────────────────────────

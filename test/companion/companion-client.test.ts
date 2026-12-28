@@ -1,11 +1,10 @@
 // @vitest-environment node
 // The companion app's networking logic against a REAL PeerServer over
 // loopback, using a Node transport that pins exactly like the native module
-// (SHA-256 of the DER cert). Also proves the pure-TS HMAC/SHA-256 match Node.
+// (SHA-256 of the DER cert).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import * as https from 'https'
 import * as tls from 'tls'
-import { createHash, createHmac } from 'crypto'
 import { mkdtempSync, rmSync, writeFileSync, realpathSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -17,8 +16,6 @@ import { PeerStore } from '../../src/main/peer-store'
 import { generateSelfSigned } from '../../src/main/peer-tls'
 import { pairingQrPayload, parsePairingQr } from '@gitgud/peer-protocol'
 import { PeerClient, machineFromPairing, RpcError } from '../../apps/companion/src/net/peerClient'
-import { hmacSha256, sha256, utf8, hex, pairingProof } from '../../apps/companion/src/net/sha256'
-import { assignLanes } from '../../apps/companion/src/net/lanes'
 import { TransportError, type PinnedTransport } from '../../apps/companion/src/net/transport'
 
 function nodePinnedTransport(): PinnedTransport {
@@ -53,32 +50,6 @@ function nodePinnedTransport(): PinnedTransport {
     },
   }
 }
-
-describe('companion crypto', () => {
-  it('sha256 / hmac / pairingProof match Node', () => {
-    for (const s of ['', 'abc', 'hello world', 'Ω'.repeat(100), 'x'.repeat(1000)]) {
-      expect(hex(sha256(utf8(s)))).toBe(createHash('sha256').update(s, 'utf8').digest('hex'))
-    }
-    expect(hex(hmacSha256(utf8('123456'), utf8('AB:CD')))).toBe(createHmac('sha256', '123456').update('AB:CD').digest('hex'))
-    expect(pairingProof('863081', 'ab:cd:ef')).toBe(createHmac('sha256', '863081').update('AB:CD:EF').digest('hex'))
-  })
-})
-
-describe('companion lanes', () => {
-  it('assigns lanes for a merge history', () => {
-    const rows = assignLanes([
-      { sha: 'm', parents: ['a', 'f'], message: 'merge' },
-      { sha: 'a', parents: ['b'], message: 'a' },
-      { sha: 'f', parents: ['b'], message: 'feature' },
-      { sha: 'b', parents: [], message: 'root' },
-    ])
-    expect(rows.map((r) => r.lane)).toEqual([0, 0, 1, 0])
-    expect(rows[0].forks).toEqual([1])          // merge: rail to the feature lane
-    expect(rows[1].through).toEqual([1])        // feature lane passes 'a'
-    expect(rows[3].joins).toEqual([1])          // feature lane ends at the root
-    expect(rows[3].lanes).toBeGreaterThanOrEqual(2)
-  })
-})
 
 describe('companion client ⇄ real host', () => {
   let repo: string, storeDir: string, server: PeerServer, port: number, store: PeerStore

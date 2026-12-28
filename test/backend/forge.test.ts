@@ -153,14 +153,12 @@ describe('ForgejoProvider + ForgeHost against a fake Forgejo', () => {
 
     state.head = 'bbbb222'
     await new Promise((r) => setTimeout(r, 0))
-    const stale = await host.handle('__forgeFileDiff', [{ forge: 'home', repo: 'joe/app', number: 1, headSha: 'aaaa111', path: 'src/app.ts' }])
     // the head cache may still say aaaa111 for a few seconds; a fresh files call never does
     const files = parsePullFileList((await host.handle('__forgeListFiles', [{ forge: 'home', repo: 'joe/app', number: 1 }]) as { result: unknown }).result)!
     expect(files.headSha).toBe('bbbb222')
     expect(files.files.map((f) => f.patchHash)).toEqual(old.files.map((f) => f.patchHash)) // same fixture diff → same hashes
     const stale2 = await host.handle('__forgeFileDiff', [{ forge: 'home', repo: 'joe/app', number: 1, headSha: 'aaaa111', path: 'src/app.ts' }])
     expect(stale2).toMatchObject({ ok: false, code: 'stale' })
-    expect([true, false]).toContain(stale.ok)
 
     list = parsePullList((await host.handle('__forgeListPulls', [{}]) as { result: unknown }).result)!
     expect(list.pulls[0]).toMatchObject({ headSha: 'bbbb222', needsReview: true })

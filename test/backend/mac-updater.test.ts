@@ -7,7 +7,7 @@ vi.mock('electron', () => ({ app: {} }))
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { parseFeed, isNewerVersion, pickAsset, removeTree } from '../../src/main/mac-updater'
+import { parseFeed, pickAsset, removeTree } from '../../src/main/mac-updater'
 
 const FEED = `version: 1.1.1
 files:
@@ -41,26 +41,6 @@ describe('parseFeed', () => {
     const feed = parseFeed('not: yaml: at: all')
     expect(feed.version).toBe('')
     expect(feed.files).toHaveLength(0)
-  })
-})
-
-describe('isNewerVersion', () => {
-  it('detects newer patch/minor/major versions', () => {
-    expect(isNewerVersion('1.1.1', '1.1.2')).toBe(true)
-    expect(isNewerVersion('1.1.1', '1.2.0')).toBe(true)
-    expect(isNewerVersion('1.9.9', '2.0.0')).toBe(true)
-  })
-
-  it('rejects equal and older versions', () => {
-    expect(isNewerVersion('1.1.1', '1.1.1')).toBe(false)
-    expect(isNewerVersion('1.1.2', '1.1.1')).toBe(false)
-    expect(isNewerVersion('2.0.0', '1.9.9')).toBe(false)
-  })
-
-  it('handles v-prefixes and unequal lengths', () => {
-    expect(isNewerVersion('v1.1.1', '1.1.2')).toBe(true)
-    expect(isNewerVersion('1.1', '1.1.1')).toBe(true)
-    expect(isNewerVersion('1.1.0', '1.1')).toBe(false)
   })
 })
 

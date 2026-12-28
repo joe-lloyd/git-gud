@@ -66,24 +66,18 @@ describe('useGitRepo Hook', () => {
     expect(result.current.repoPath).toBeNull()
   })
 
-  it('calls checkout properly', async () => {
+  it('shows the branch it checked out', async () => {
     const { result } = renderHook(() => useGitRepo())
+    await act(async () => { await result.current.methods.loadRepo('/mock/path') })
 
-    // First load repo so we have a path
-    await act(async () => {
-      await result.current.methods.loadRepo('/mock/path')
+    vi.mocked(window.gitApi.checkout).mockImplementation((branch: string) => {
+      vi.mocked(window.gitApi.getBranches).mockResolvedValue({ local: [{ name: branch, current: true, sha: '456' }], remote: [] })
+      return Promise.resolve({ success: true, autoFixed: false, steps: [] })
     })
+    await act(async () => { await result.current.methods.handleCheckout('feature') })
 
-    // Now checkout
-    await act(async () => {
-      await result.current.methods.handleCheckout('feature')
-    })
-
-    expect(window.gitApi.checkout).toHaveBeenCalledWith('feature')
-    // After successful checkout, it should refresh by calling `getLog`, `getBranches` again
-    expect(window.gitApi.getLog).toHaveBeenCalledTimes(2) 
+    expect(result.current.branches.local).toEqual([{ name: 'feature', current: true, sha: '456' }])
   })
-  
 })
 
 describe('refresh', () => {

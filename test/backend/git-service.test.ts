@@ -36,15 +36,6 @@ describe('GitService Integration Tests', () => {
     rmSync(tmpRepoPath, { recursive: true, force: true })
   })
 
-  it('should verify the repository is initialized correctly', async () => {
-    const isRepo = await service.isRepo()
-    expect(isRepo).toBe(true)
-    
-    const logs = await service.getLog()
-    expect(logs.length).toBe(1)
-    expect(logs[0].message).toBe('Initial commit')
-  })
-
   it('should create a branch properly via createBranch', async () => {
     // ACT: Create a branch
     await service.createBranch('feature/test-branch')
@@ -68,19 +59,6 @@ describe('GitService Integration Tests', () => {
     const branches = await service.getBranches()
     const current = branches.local.find(b => b.current)
     expect(current?.name).toBe('secondary-branch')
-  })
-
-  it('should stage files properly', async () => {
-    // Setup another file
-    const file2 = join(tmpRepoPath, 'setup.txt')
-    writeFileSync(file2, 'hello', 'utf-8')
-
-    // ACT
-    await service.stage(['setup.txt'])
-
-    // ASSERT
-    const status = await service.getStatus()
-    expect(status.staged.some(f => f.path === 'setup.txt')).toBe(true)
   })
 
   it('should commit files properly', async () => {

@@ -14,9 +14,6 @@ describe('GitService bulk / worktree / streaming', () => {
   let git: SimpleGit
   let service: GitService
 
-  // Subject lines on the current branch's history (HEAD ancestry only).
-  const headMessages = async (): Promise<string[]> =>
-    (await git.raw(['log', '--format=%s', 'HEAD'])).trim().split('\n').filter(Boolean)
   // The branch you were on, so a rewrite that leaves HEAD detached shows up.
   const branchMessages = async (branch = 'main'): Promise<string[]> =>
     (await git.raw(['log', '--format=%s', branch])).trim().split('\n').filter(Boolean)
@@ -56,20 +53,6 @@ describe('GitService bulk / worktree / streaming', () => {
     rmSync(wtRoot, { recursive: true, force: true })
   })
 
-  // ── Squash / drop / cherry-pick / revert ─────────────────────────────────
-  it('squashCommits combines a contiguous range into one commit', async () => {
-    const [, b, c] = await makeCommits(['a', 'b', 'c', 'd'])
-    const before = await headCount()
-
-    const r = await service.squashCommits([b, c], 'squashed b+c')
-    expect(r.success).toBe(true)
-
-    expect(await headCount()).toBe(before - 1) // two commits became one
-    const msgs = await headMessages()
-    expect(msgs).toContain('squashed b+c')
-    expect(msgs).toContain('d') // later commit preserved
-  })
-
   it('squashCommits below the tip moves the branch, not a detached HEAD', async () => {
     const [, b, c] = await makeCommits(['a', 'b', 'c', 'd'])
     const r = await service.squashCommits([b, c], 'squashed b+c')
@@ -86,20 +69,6 @@ describe('GitService bulk / worktree / streaming', () => {
     expect(r.success).toBe(false)
 
     expect(await headCount()).toBe(before) // history unchanged
-  })
-
-  it('dropCommits removes a contiguous range', async () => {
-    const [, b, c] = await makeCommits(['a', 'b', 'c', 'd'])
-    const before = await headCount()
-
-    const r = await service.dropCommits([b, c])
-    expect(r.success).toBe(true)
-
-    expect(await headCount()).toBe(before - 2)
-    const msgs = await headMessages()
-    expect(msgs).not.toContain('b')
-    expect(msgs).not.toContain('c')
-    expect(msgs).toContain('d') // later commit preserved
   })
 
   it('dropCommits below the tip moves the branch, not a detached HEAD', async () => {

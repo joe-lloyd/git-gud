@@ -19,7 +19,6 @@ import * as fs from "fs";
 import * as fsp from "fs/promises";
 import { join, resolve, dirname } from "path";
 import { isNewerVersion, pickRelease, type GitHubRelease, type UpdateChannel } from "./update-channel";
-export { isNewerVersion } from "./update-channel";
 
 const REPO = "joe-lloyd/git-gud";
 const STABLE_BASE = `https://github.com/${REPO}/releases/latest/download/`;

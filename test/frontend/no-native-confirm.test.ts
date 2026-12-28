@@ -19,11 +19,8 @@ function walk(dir: string): string[] {
 describe('no native confirm/alert in the renderer', () => {
   const files = walk(RENDERER)
 
-  it('finds renderer source files to scan', () => {
-    expect(files.length).toBeGreaterThan(0)
-  })
-
   it('uses no window.confirm / window.alert (comments excluded)', () => {
+    expect(files.length).toBeGreaterThan(0)
     const offenders: string[] = []
     for (const f of files) {
       const src = readFileSync(f, 'utf-8')
