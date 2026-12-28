@@ -201,7 +201,9 @@ What they found then is recorded, so only new findings fail:
 | oxlint | `oxlint-suppressions.json` | `pnpm exec oxlint --prune-suppressions` |
 | fallow | `lint/fallow-baselines/` | the same fallow command with `--save-baseline` |
 
-`architecture.json` lists which folder under `src/` may import which.
+`architecture.json` lists which folder under `src/` may import which. Lint rules
+that ask for newer JavaScript than Node 20 has are off, because the headless
+daemon supports Node 20.
 
 ## Building installers
 

@@ -1032,9 +1032,7 @@
     "unicorn-js/prefer-aggregate-error": [
       "error"
     ],
-    "unicorn-js/prefer-array-from-async": [
-      "error"
-    ],
+    "unicorn-js/prefer-array-from-async": "off",
     "unicorn-js/prefer-array-from-map": [
       "error"
     ],
@@ -1108,9 +1106,7 @@
     "unicorn-js/prefer-global-number-constants": [
       "error"
     ],
-    "unicorn-js/prefer-group-by": [
-      "error"
-    ],
+    "unicorn-js/prefer-group-by": "off",
     "unicorn-js/prefer-has-check": [
       "error"
     ],
@@ -1135,18 +1131,10 @@
     "unicorn-js/prefer-iterable-in-constructor": [
       "error"
     ],
-    "unicorn-js/prefer-iterator-helpers": [
-      "error"
-    ],
-    "unicorn-js/prefer-iterator-to-array": [
-      "error"
-    ],
-    "unicorn-js/prefer-iterator-to-array-at-end": [
-      "error"
-    ],
-    "unicorn-js/prefer-iterator-zip": [
-      "error"
-    ],
+    "unicorn-js/prefer-iterator-helpers": "off",
+    "unicorn-js/prefer-iterator-to-array": "off",
+    "unicorn-js/prefer-iterator-to-array-at-end": "off",
+    "unicorn-js/prefer-iterator-zip": "off",
     "unicorn-js/prefer-literal-ascii": [
       "error"
     ],
@@ -1196,12 +1184,8 @@
     "unicorn-js/prefer-promise-static-methods": [
       "error"
     ],
-    "unicorn-js/prefer-promise-try": [
-      "error"
-    ],
-    "unicorn-js/prefer-promise-with-resolvers": [
-      "error"
-    ],
+    "unicorn-js/prefer-promise-try": "off",
+    "unicorn-js/prefer-promise-with-resolvers": "off",
     "unicorn-js/prefer-queue-microtask": [
       "error",
       {
@@ -1215,9 +1199,7 @@
     "unicorn-js/prefer-scoped-selector": [
       "error"
     ],
-    "unicorn-js/prefer-set-methods": [
-      "error"
-    ],
+    "unicorn-js/prefer-set-methods": "off",
     "unicorn-js/prefer-short-escape-sequences": [
       "error"
     ],
@@ -1270,9 +1252,7 @@
         "emptyDefaultCase": "no-default-comment"
       }
     ],
-    "unicorn-js/prefer-temporal-conversion": [
-      "error"
-    ],
+    "unicorn-js/prefer-temporal-conversion": "off",
     "unicorn-js/prefer-then-catch": [
       "error"
     ],

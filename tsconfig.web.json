@@ -6,7 +6,6 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
     "paths": {
-      "@renderer/*": ["./src/renderer/*"],
       "@gitgud/peer-protocol": ["./packages/peer-protocol/src/index.ts"]
     }
   }

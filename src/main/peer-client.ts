@@ -1,6 +1,6 @@
 import * as https from "https";
 import * as tls from "tls";
-import type { ClientRequest } from "http";
+import type { ClientRequest } from "node:http";
 import { EventEmitter } from "events";
 import {
   RESULT_SHAPED_METHODS,

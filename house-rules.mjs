@@ -92,7 +92,7 @@ const noComments = {
 };
 
 const MOCK_METHODS = new Set(["mock", "doMock", "importMock"]);
-const OWN_MODULE = /^(\.{1,2}\/|\/|@\/|~\/|src\/)/;
+const OWN_MODULE = /^(\.{1,2}\/|\/|@\/|~\/|src\/|@gitgud\/)/;
 
 function mockedPath(node) {
   const { callee } = node;

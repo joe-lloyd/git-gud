@@ -19,8 +19,15 @@ const app = spawn(
   [`--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "gitgud-smoke-"))}`, ...extraArguments],
   { stdio: ["ignore", "inherit", "inherit"] },
 );
-let exitCode;
-app.once("exit", (code) => (exitCode = code ?? "signal"));
+
+function fail(reason) {
+  console.error(reason);
+  app.kill();
+  process.exit(1);
+}
+
+app.once("exit", (code, signal) => fail(`The app exited with ${code ?? signal}.`));
+setTimeout(() => fail("The app started but never showed its window."), DEADLINE_MS);
 
 async function pageAddress() {
   const response = await fetch(`http://127.0.0.1:${PORT}/json`).catch(() => undefined);
@@ -44,16 +51,8 @@ async function appIsReady() {
   return address !== undefined && (await evaluate(address, READY)) === true;
 }
 
-const deadline = Date.now() + DEADLINE_MS;
-let ready = false;
-while (!ready && exitCode === undefined && Date.now() < deadline) {
-  ready = await appIsReady();
-  if (!ready) await sleep(250);
-}
-app.kill();
-if (!ready) {
-  console.error(exitCode === undefined ? "The app started but never showed its window." : `The app exited with ${exitCode}.`);
-  process.exit(1);
-}
+while (!(await appIsReady())) await sleep(250);
 console.log("The packaged app started and showed its window.");
+app.removeAllListeners("exit");
+app.kill();
 process.exit(0);

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const PROJECTS = ["tsconfig.node.json", "tsconfig.web.json", "apps/companion/tsconfig.json"];
 const BASELINE = "lint/type-baseline.json";
@@ -11,6 +11,7 @@ function diagnose(project) {
     shell: process.platform === "win32",
   });
   if (run.error) throw run.error;
+  if (run.signal) throw new Error(`tsrs was stopped by ${run.signal} while checking ${project}`);
   const found = [];
   for (const line of run.stdout.split("\n")) {
     const match = DIAGNOSTIC.exec(line);
@@ -38,12 +39,6 @@ function sorted(counts) {
 
 const diagnostics = oncePerPlace(PROJECTS.flatMap(diagnose));
 const counts = countByKey(diagnostics);
-
-if (!existsSync(BASELINE)) {
-  writeFileSync(BASELINE, `${JSON.stringify(sorted(counts), null, 2)}\n`);
-  console.log(`Recorded ${diagnostics.length} type errors in ${BASELINE}.`);
-  process.exit(0);
-}
 
 const recorded = JSON.parse(readFileSync(BASELINE, "utf8"));
 const grown = Object.keys(counts).filter((key) => counts[key] > (recorded[key] ?? 0));

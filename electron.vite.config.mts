@@ -30,12 +30,7 @@ export default defineConfig({
     }
   },
   renderer: {
-    resolve: {
-      alias: {
-        '@renderer': resolve('src/renderer'),
-        ...peerProtocol,
-      }
-    },
+    resolve: { alias: peerProtocol },
     plugins: [react()],
     server: {
       port: 7779
