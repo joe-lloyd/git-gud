@@ -235,7 +235,7 @@ itself). To ship an update:
 
 The APK builds from caches that `.github/workflows/android-cache.yml` keeps on
 `main`: Gradle's downloads and outputs, and the compiled C++. Without them it
-takes about 10 minutes instead of 3.
+takes 9 to 15 minutes instead of 3.
 
 The APK is signed with the React Native template's public `debug.keystore`
 unless you add repo secrets `COMPANION_KEYSTORE_B64` (base64 of a `.keystore`),
