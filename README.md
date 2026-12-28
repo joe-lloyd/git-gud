@@ -148,6 +148,7 @@ types in `packages/peer-protocol`; both are pnpm workspace members, so the root
 cd apps/companion
 pnpm exec expo prebuild --platform android --no-install   # generates android/ (gitignored)
 pnpm exec expo run:android                                 # needs Android Studio / SDK + JDK 17
+pnpm apk                                                   # the release APK, from the generated android/
 pnpm typecheck && pnpm test
 ```
 
@@ -231,6 +232,10 @@ itself). To ship an update:
 3. For a dev build, run `pnpm release:dev` on a feature branch. It commits the bump to that branch and pushes the branch and a prerelease tag.
 4. GitHub Actions (`.github/workflows/release.yml`) builds macOS / Linux / Windows installers, the headless daemon + relay (`gitgud-headless-<v>.js`, `gitgud-relay-<v>.js`, with `.sha256`), and the Android companion APK, and publishes everything to the matching GitHub Release. The release notes get a **QR code of the APK's download URL** — scan it with your phone to sideload the companion app straight from the release.
 5. Running apps see the new version within ~5 seconds of launch, download in background, and the new binary swaps in on next quit. `gitgud-headless update` does the same for the daemon.
+
+The APK builds from caches that `.github/workflows/android-cache.yml` keeps on
+`main`: Gradle's downloads and outputs, and the compiled C++. Without them it
+takes about 10 minutes instead of 3.
 
 The APK is signed with the React Native template's public `debug.keystore`
 unless you add repo secrets `COMPANION_KEYSTORE_B64` (base64 of a `.keystore`),

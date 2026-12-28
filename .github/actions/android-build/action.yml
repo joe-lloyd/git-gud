@@ -1,0 +1,51 @@
+name: Set up the Android build
+description: Installs Java and ccache, and restores what earlier Android builds compiled.
+
+inputs:
+  save:
+    description: Save the caches after the job. Only main should, because a tag cannot share its caches.
+    default: 'false'
+
+outputs:
+  cache-hit:
+    description: Whether a build with exactly these dependencies is in the cache.
+    value: ${{ steps.save.outputs.cache-hit || steps.restore.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 17
+    - name: Compile C++ through ccache
+      shell: bash
+      run: |
+        sudo apt-get install -y --no-install-recommends ccache
+        {
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          echo "CCACHE_DIR=$HOME/.ccache"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
+        } >> "$GITHUB_ENV"
+    - id: save
+      if: inputs.save == 'true'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+          ~/.ccache
+        key: android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/companion/app.json', 'apps/companion/modules/**') }}
+        restore-keys: android-${{ runner.os }}-
+    - id: restore
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+          ~/.ccache
+        key: android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/companion/app.json', 'apps/companion/modules/**') }}
+        restore-keys: android-${{ runner.os }}-
