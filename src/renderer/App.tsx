@@ -19,6 +19,10 @@ import { Icon } from './components/Icons/Icon'
 import { DiffViewer } from './components/DiffViewer/DiffViewer'
 import { MultiSelectDetail } from './components/MultiSelectDetail/MultiSelectDetail'
 import { ConsoleDock } from './components/ConsoleDock/ConsoleDock'
+import { ChangeLog } from './components/Replay/ChangeLog'
+import { ReplayDetail } from './components/Replay/ReplayDetail'
+import { ReplayStage } from './components/Replay/ReplayStage'
+import { useChanges } from './hooks/useChanges'
 import { ReflogPanel } from './components/Reflog/ReflogPanel'
 import { CleanModal } from './components/Clean/CleanModal'
 import { GitHubPanel } from './components/GitHub/GitHubPanel'
@@ -110,6 +114,11 @@ export default function App() {
   const [searchMatches, setSearchMatches] = useState<Set<string> | null>(null)
   const [activeDiff, setActiveDiff]       = useState<{ path: string; staged?: boolean; sha?: string } | null>(null)
   const [activeConflictFile, setActiveConflictFile] = useState<string | null>(null)
+  const changes = useChanges({
+    mainPath: repo.loading ? null : repo.mainPath,
+    revision: repo.commits,
+    view: activeDiff || activeConflictFile || modal ? 'busy' : 'free',
+  })
 
   // ── Multi-select commits — shift-click range, ⌘/ctrl-click toggle ──────────
   // `selectedShas` holds every selected commit; `repo.selectedSha` stays the
@@ -1515,6 +1524,7 @@ export default function App() {
                       refVisibility={refs.visibility}
                     />
                   )}
+                  <ReplayStage player={changes.player} />
                 </div>
 
                 <ConsoleDock
@@ -1609,7 +1619,9 @@ export default function App() {
                       onOpenFile={(path, sha) => setActiveDiff({ path, sha })}
                     />
                   )}
+                  <ReplayDetail player={changes.player} />
                 </div>
+                <ChangeLog changes={changes} />
               </div>
             </div>
           )}

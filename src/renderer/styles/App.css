@@ -71,6 +71,7 @@
    shown) sits below it, so only the center area is split — the sidebar and
    right panel still run full height. */
 .graph-center-main {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -136,6 +137,7 @@
 }
 
 .right-panel-body {
+  position: relative;
   flex: 1;
   overflow: hidden;
 }
