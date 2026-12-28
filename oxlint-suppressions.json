@@ -6688,9 +6688,6 @@
     "house/no-comments": {
       "count": 3
     },
-    "max-params": {
-      "count": 1
-    },
     "unicorn-js/prefer-string-repeat": {
       "count": 1
     },
