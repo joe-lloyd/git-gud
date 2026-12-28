@@ -83,6 +83,37 @@ describe('GitService interactive rebase', () => {
     expect(files.sort()).toEqual(['README.md', 'a.txt', 'b.txt', 'c.txt', 'e.txt'])
   })
 
+  it('moves a newer commit below the oldest one', async () => {
+    const a = await commit('a.txt', 'a\n', 'add a')
+    const b = await commit('b.txt', 'b\n', 'add b')
+    const c = await commit('c.txt', 'c\n', 'add c')
+    const r = await service.interactiveRebase([
+      { sha: b, action: 'pick' },
+      { sha: a, action: 'pick' },
+      { sha: c, action: 'pick' },
+    ])
+    expect(r).toEqual({ success: true })
+    expect(await mainLog()).toEqual(['add b', 'add a', 'add c', 'initial'])
+  })
+
+  it('drops the oldest commit after a newer one moved below it', async () => {
+    const a = await commit('a.txt', 'a\n', 'add a')
+    const b = await commit('b.txt', 'b\n', 'add b')
+    const r = await service.interactiveRebase([{ sha: a, action: 'drop' }, { sha: b, action: 'pick' }])
+    expect(r).toEqual({ success: true })
+    expect(await mainLog()).toEqual(['add b', 'initial'])
+  })
+
+  it('refuses a list that misses a commit made after it was opened', async () => {
+    const a = await commit('a.txt', 'a\n', 'add a')
+    const b = await commit('b.txt', 'b\n', 'add b')
+    await commit('late.txt', 'late\n', 'made in a terminal')
+    const r = await service.interactiveRebase([{ sha: b, action: 'pick' }, { sha: a, action: 'drop' }])
+    expect(r.success).toBe(false)
+    expect(r.error).toMatch(/branch has changed/)
+    expect(await mainLog()).toEqual(['made in a terminal', 'add b', 'add a', 'initial'])
+  })
+
   it('refuses to squash the oldest commit, before touching anything', async () => {
     const a = await commit('a.txt', 'a\n', 'add a')
     const b = await commit('b.txt', 'b\n', 'add b')

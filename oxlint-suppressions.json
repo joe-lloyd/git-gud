@@ -2056,7 +2056,7 @@
       "count": 2
     },
     "typescript/consistent-type-definitions": {
-      "count": 5
+      "count": 4
     },
     "typescript/no-confusing-void-expression": {
       "count": 2
@@ -2188,7 +2188,7 @@
       "count": 6
     },
     "unicorn/no-array-reverse": {
-      "count": 3
+      "count": 2
     },
     "unicorn/no-array-sort": {
       "count": 2
