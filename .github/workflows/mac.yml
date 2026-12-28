@@ -72,8 +72,11 @@ jobs:
           set -euo pipefail
           # The release is created by the Linux and Windows jobs; wait for it.
           for i in $(seq 1 30); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 20; done
-          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" != true ]; then
-            echo "::error::$TAG is public already, so its files stay as they are"
+          # People and updaters may be using Mac files that are public. A dev
+          # release is public from the start, but has no Mac files yet.
+          public="$(gh release view "$TAG" --json isDraft,assets -q 'select(.isDraft | not) | .assets[].name')"
+          if grep -qx latest-mac.yml <<<"$public"; then
+            echo "::error::the Mac files of $TAG are public already, so they stay as they are"
             exit 1
           fi
           gh release upload "$TAG" upload/* --clobber
