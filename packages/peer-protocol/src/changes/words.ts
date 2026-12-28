@@ -33,15 +33,19 @@ function pieces(old: string[], now: string[]): DiffLine[] {
 
 const ORDER: Record<DiffMark, number> = { " ": 0, "-": 1, "+": 2 };
 
-function joinWords(words: DiffLine[]): DiffLine[] {
+function runsOf(parts: DiffLine[]): DiffLine[][] {
   const runs: DiffLine[][] = [];
-  for (const word of words) {
+  for (const part of parts) {
     const run = runs.at(-1);
-    if (run && (run[0]?.mark === " ") === (word.mark === " ")) run.push(word);
-    else runs.push([word]);
+    if (run && (run[0]?.mark === " ") === (part.mark === " ")) run.push(part);
+    else runs.push([part]);
   }
-  return runs.flatMap((run) => {
-    const marks = [...new Set(run.map(({ mark }) => mark))].toSorted((a, b) => ORDER[a] - ORDER[b]);
+  return runs.map((run) => run.toSorted((a, b) => ORDER[a.mark] - ORDER[b.mark]));
+}
+
+function joinWords(words: DiffLine[]): DiffLine[] {
+  return runsOf(words).flatMap((run) => {
+    const marks = [...new Set(run.map(({ mark }) => mark))];
     return marks.map((mark) => ({ mark, text: `${run.filter((word) => word.mark === mark).map(({ text }) => text).join(" ")} ` }));
   });
 }
@@ -58,5 +62,5 @@ export function diffWords(old: string, now: string): DiffLine[] {
 const linesOf = (text: string): string[] => (text === "" ? [] : text.split("\n"));
 
 export function diffLines(old: string, now: string): DiffLine[] {
-  return pieces(linesOf(old), linesOf(now));
+  return runsOf(pieces(linesOf(old), linesOf(now))).flat();
 }

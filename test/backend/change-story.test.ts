@@ -1,5 +1,6 @@
-import { type ChangeFacts, type ChangeSummary, changesIn, parseReflog, replayOf } from '@gitgud/peer-protocol'
+import { type ChangeFacts, type ChangeSummary, type CommitFacts, type DiffLine, changesIn, parseReflog, replayOf } from '@gitgud/peer-protocol'
 import { expect, it } from 'vitest'
+import { diffLines, diffWords } from '../../packages/peer-protocol/src/changes/words'
 import { changeOf, commitOf, factsOf } from '../fixtures/changes'
 
 const entry = (...fields: string[]): string => `${fields.join('\u{1F}')}\u{1E}\n`
@@ -68,4 +69,36 @@ it.each<{ name: string; facts: Partial<ChangeFacts>; captions: string[]; first: 
   const { start, steps } = replayOf(factsOf(facts))
   expect(steps.map(({ caption }) => caption)).toEqual(captions)
   expect(start.rows.map(({ id }) => start.cards[id]?.subject)).toEqual(first)
+})
+
+const marked = (lines: DiffLine[]): string[] => lines.map(({ mark, text }) => mark + text)
+
+it.each<{ name: string; old: string; now: string; words: string[] }>([
+  { name: 'one word', old: 'fix the date column', now: 'fix the tag column', words: [' fix the ', '-date ', '+tag ', ' column '] },
+  { name: 'words put in', old: 'fix the date', now: 'fix the long date again', words: [' fix the ', '+long ', ' date ', '+again '] },
+  { name: 'words taken out', old: 'really fix the date', now: 'fix date', words: ['-really ', ' fix ', '-the ', ' date '] },
+  { name: 'changes that touch each other as one', old: 'a b c d e f', now: 'a x y d e f', words: [' a ', '-b c ', '+x y ', ' d e f '] },
+  { name: 'another sentence as a whole', old: 'wip', now: 'fix: show the date', words: ['-wip', '+fix: show the date'] },
+])('marks $name in a message', ({ old, now, words }) => {
+  expect(marked(diffWords(old, now))).toEqual(words)
+})
+
+it('marks the lines of a message body', () => {
+  expect(marked(diffLines('one\ntwo\nthree', 'one\n2\nthree'))).toEqual([' one', '-two', '+2', ' three'])
+  expect(marked(diffLines('', 'new\nbody'))).toEqual(['+new', '+body'])
+})
+
+const work = (sha: string, lines: string[], over: Partial<CommitFacts> = {}): CommitFacts =>
+  commitOf({ sha, subject: sha, files: [{ path: 'a.ts', status: 'changed', lines: lines.map((line) => ({ mark: line.startsWith('-') ? '-' : '+', text: line.slice(1) })) }], ...over })
+
+it.each<{ name: string; facts: Partial<ChangeFacts>; details: string[][] }>([
+  { name: 'the lines and then the message of a commit', facts: { after: [work('c1', ['-old', '+new'], { body: 'Why.' })] }, details: [['-old', '+new'], ['+Why.', ' new']] },
+  { name: 'what a cut takes away', facts: { before: [work('two', ['-old', '+new']), work('one', ['+1'])], after: [work('one', ['+1'])] }, details: [['-new']] },
+  { name: 'what a fold brings along', facts: { before: [work('two', ['+2']), work('one', ['+1'])], after: [work('one', ['+1', '+2'])] }, details: [[' 1', '+2']] },
+  { name: 'what an edit changed in a commit', facts: { before: [work('one', ['+1', '+2'])], after: [work('one', ['+1', '+3'])] }, details: [['-2', '+3']] },
+  { name: 'the old and the new body', facts: { before: [work('one', ['+1'], { body: 'a\nb' })], after: [work('one', ['+1'], { body: 'a\nc' })] }, details: [[' a', '-b', '+c']] },
+  { name: 'what a reset takes off', facts: { before: [work('one', ['+1'])], after: [] }, details: [['-1']] },
+])('shows $name', ({ facts, details }) => {
+  const { steps } = replayOf(factsOf({ summary: changeOf({ kind: 'rebase' }), ...facts }))
+  expect(steps.map(({ detail }) => detail.files.flatMap(({ lines }) => marked(lines)))).toEqual(details)
 })
