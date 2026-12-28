@@ -46,7 +46,10 @@ export const parseReflog = (raw: string): RefMove[] => recordsOf(raw, FIELDS.len
 
 const kindOf = (action: string): ChangeKind => KINDS.find(([pattern]) => pattern.test(action))?.[1] ?? "update";
 
-export const mergedName = (action: string): string => /^(?:merge|pull) (?<name>[^:]+):/.exec(action)?.groups?.["name"] ?? "another branch";
+export function mergedName(action: string, subject: string): string {
+  const named = /^(?:merge|pull) (?<name>[^:]+):/.exec(action) ?? /^Merge (?:remote-tracking )?branch '(?<name>[^']+)'/.exec(subject);
+  return named?.groups?.["name"] ?? "another branch";
+}
 
 const isFirst = (action: string): boolean => /^(branch: Created|commit \(initial\))/.test(action);
 
@@ -133,7 +136,7 @@ function titleOf(kind: ChangeKind, { branch, subject, action }: Change): string 
     amend: `Amended “${subject}”`,
     pick: `Picked “${subject}”`,
     revert: `Committed “${subject}”`,
-    merge: `Merged ${mergedName(action)} into ${branch}`,
+    merge: `Merged ${mergedName(action, subject)} into ${branch}`,
     update: `Updated ${branch}`,
     rebase: `Rebased ${branch}`,
     reset: `Reset ${branch}`,

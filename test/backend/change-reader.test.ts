@@ -11,15 +11,20 @@ function onTopic(): Workshop {
   return shop
 }
 
-async function tell(shop: Workshop, title: string) {
+async function replayCalled(shop: Workshop, title: string) {
   const changes = await readChanges(shop.git, 40)
   const change = changes.find((entry) => entry.title === title)
   const facts = await readChangeFacts(shop.git, change?.id ?? '')
   if (!change || !facts) throw new Error(`No change is called ${title}`)
   const { steps } = replayOf(facts)
-  const last = steps.at(-1)?.view
-  const branch = last?.rows.filter(({ lane }) => lane === 0).map(({ id }) => last.cards[id]?.subject)
-  return { actor: change.actor, captions: steps.map(({ caption }) => caption), branch }
+  const last = steps.at(-1)
+  return { actor: change.actor, steps, last, files: last?.detail.files ?? [] }
+}
+
+async function tell(shop: Workshop, title: string) {
+  const { actor, steps, last } = await replayCalled(shop, title)
+  const branch = last?.view.rows.filter(({ lane }) => lane === 0).map(({ id }) => last.view.cards[id]?.subject)
+  return { actor, captions: steps.map(({ caption }) => caption), branch }
 }
 
 const three = (shop: Workshop): string[] => ['one', 'two', 'three'].map((name) => shop.commit(name, { [`${name}.ts`]: `${name}\n` }))
@@ -175,6 +180,20 @@ it('does not call the commits of a rebased lower branch cut out', async () => {
   shop.run('rebase', '-q', 'topic', 'upper')
 
   expect(await tell(shop, 'Rebased upper')).toEqual({ actor: null, captions: ['Cuts upper off its old place and sticks it on top of topic'], branch: ['on top'] })
+})
+
+it('shows how a conflict was resolved, not what the other branch had', async () => {
+  const shop = onTopic()
+  shop.commit('one', { 'row.ts': 'a\n1\nc\n' })
+  shop.run('switch', '-q', 'main')
+  shop.commit('two', { 'row.ts': 'a\n2\nc\n' })
+  shop.wait()
+  shop.run('merge', '-q', '--no-commit', '-s', 'ours', 'topic')
+  shop.commit("Merge branch 'topic'", { 'row.ts': 'a\n3\nc\n' })
+
+  const { last, files } = await replayCalled(shop, 'Merged topic into main')
+  expect(last?.caption).toBe('Merges topic into main')
+  expect(files.flatMap(({ lines }) => lines).map(({ mark, text }) => mark + text)).toEqual([' a', '-2', '+3', ' c'])
 })
 
 it('lists what happened newest first, also within one second', async () => {

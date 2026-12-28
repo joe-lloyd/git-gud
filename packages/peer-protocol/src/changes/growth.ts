@@ -60,12 +60,11 @@ function pickReplay(facts: ChangeFacts, commit: CommitFacts): Replay {
 
 function mergeReplay(facts: ChangeFacts, commit: CommitFacts): Replay {
   const teller = tellerOf(sceneryOf(facts), firstStage(facts, nothing));
-  const files = facts.other.commits.flatMap((merged) => merged.files);
   teller.play({
     motion: "add",
     caption: `Merges ${facts.other.name} into ${facts.summary.branch}`,
     hot: [commit.sha],
-    detail: detailOf(commit, files),
+    detail: detailOf(commit, commit.files),
     change: { branch: [commit.sha], tip: commit.sha, isJoined: true, cards: { [commit.sha]: cardOf(commit) } },
   });
   return teller.replay();

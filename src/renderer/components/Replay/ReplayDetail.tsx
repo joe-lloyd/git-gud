@@ -6,6 +6,7 @@ import { MovingWords } from './MovingWords'
 import { penClass } from './pen'
 
 const LINE_HEIGHT = 20
+const MOST_FILES = 12
 const NAMES: Record<DiffMark, string> = { ' ': 'kept', '-': 'gone', '+': 'new' }
 
 interface LineLook {
@@ -48,10 +49,12 @@ export const ReplayDetail = ({ player }: { player: ReplayPlayer }) => {
   const { index, progress } = visibleMoment(replay.steps, elapsed)
   const step = replay.steps[index]
   if (!step) return null
+  const hidden = step.detail.files.length - MOST_FILES
   return (
     <aside className={`replay-detail ${penClass(change.actor)}`} aria-label="What changed">
       <Title step={step} progress={progress} />
-      {step.detail.files.map((file) => <ChangedFile key={file.path} file={file} progress={progress} />)}
+      {step.detail.files.slice(0, MOST_FILES).map((file) => <ChangedFile key={file.path} file={file} progress={progress} />)}
+      {hidden > 0 && <p>and {hidden} more files</p>}
     </aside>
   )
 }

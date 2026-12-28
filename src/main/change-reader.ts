@@ -31,8 +31,8 @@ const EVERY_LOG = [...TRUNKS.map((name) => `--glob=refs/remotes/origin/${name.sl
 const REFLOG = ["log", "-g", ...EVERY_LOG, "--date=raw", "--no-show-signature", `--format=${REFLOG_FORMAT}`, "-n", REFLOG_DEPTH];
 const COMMITS = ["log", "--no-show-signature", `--format=${COMMIT_FORMAT}`, "-n"];
 const OWN_LINE = ["--topo-order", "--first-parent"];
-const COUNTED = ["log", ...OWN_LINE, "--no-merges", "--format=", "--numstat", "-n", String(MOST_COMMITS)];
-const WITH_PATCH = ["-p", "-U1", "--no-merges", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
+const COUNTED = ["log", ...OWN_LINE, "--format=", "--numstat", "-n", String(MOST_COMMITS)];
+const WITH_PATCH = ["-p", "-U1", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
 
 const trimmed =
   (git: Git): Git =>
@@ -72,12 +72,12 @@ async function listCommits(read: Git, range: string, limit = MOST_COMMITS): Prom
   return parseCommits(await read([...COMMITS, String(limit), ...OWN_LINE, range]));
 }
 
-async function commitsWithFiles(read: Git, range: string): Promise<CommitFacts[]> {
+async function commitsWithFiles(read: Git, range: string, merges: "--no-merges" | "-m" = "--no-merges"): Promise<CommitFacts[]> {
   const listed = await listCommits(read, range);
   if (listed.length === 0 || listed.length >= MOST_COMMITS) return listed;
-  const large = new Set(largeFiles(await read([...COUNTED, range])));
+  const large = new Set(largeFiles(await read([...COUNTED, merges, range])));
   const paths = large.size > 0 ? ["--", ":/", ...large] : [];
-  const patched = parseCommits(await read([...COMMITS, String(MOST_COMMITS), ...OWN_LINE, ...WITH_PATCH, range, ...paths]));
+  const patched = parseCommits(await read([...COMMITS, String(MOST_COMMITS), ...OWN_LINE, ...WITH_PATCH, merges, range, ...paths]));
   const files = new Map(patched.map((commit) => [commit.sha, commit.files]));
   return listed.map((commit) => ({ ...commit, files: files.get(commit.sha) ?? [] }));
 }
@@ -99,10 +99,10 @@ async function nameAt(read: Git, { sha, name }: { sha: string; name: string }, t
   return known ?? read(["for-each-ref", `--points-at=${sha}`, "--count=1", SHORT_NAME, ...ANY_BRANCH]);
 }
 
-async function mergedCommits(read: Git, { action }: ChangeSummary, { parents }: CommitFacts): Promise<NamedCommits> {
+async function mergedCommits(read: Git, { action }: ChangeSummary, { parents, subject }: CommitFacts): Promise<NamedCommits> {
   const [into, from] = parents;
   if (into === undefined || from === undefined) return NOBODY;
-  return { name: mergedName(action), commits: await commitsWithFiles(read, `${into}..${from}`) };
+  return { name: mergedName(action, subject), commits: await listCommits(read, `${into}..${from}`) };
 }
 
 async function pickedCommit(read: Git, copy: CommitFacts): Promise<NamedCommits> {
@@ -143,7 +143,7 @@ export async function readChangeFacts(git: Git, id: string): Promise<ChangeFacts
   const upstream = onto === "" ? [] : await commitsWithFiles(read, rangeOf(base, onto));
   const [before, after, trunks] = await Promise.all([
     summary.before === null ? [] : commitsWithFiles(read, rangeOf(base, summary.before)),
-    commitsWithFiles(read, rangeOf(upstream.length > 0 ? onto : base, summary.after)),
+    commitsWithFiles(read, rangeOf(upstream.length > 0 ? onto : base, summary.after), summary.kind === "merge" ? "-m" : "--no-merges"),
     trunksAt(attempt, summary, moves),
   ]);
   const [context, name, other] = await Promise.all([
