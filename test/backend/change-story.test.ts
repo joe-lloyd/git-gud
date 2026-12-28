@@ -95,6 +95,7 @@ it.each<{ name: string; facts: Partial<ChangeFacts>; details: string[][] }>([
   { name: 'the lines and then the message of a commit', facts: { after: [work('c1', ['-old', '+new'], { body: 'Why.' })] }, details: [['-old', '+new'], ['+Why.', ' new']] },
   { name: 'what a cut takes away', facts: { before: [work('two', ['-old', '+new']), work('one', ['+1'])], after: [work('one', ['+1'])] }, details: [['-new']] },
   { name: 'what a fold brings along', facts: { before: [work('two', ['+2']), work('one', ['+1'])], after: [work('one', ['+1', '+2'])] }, details: [[' 1', '+2']] },
+  { name: 'a fold that only takes something back', facts: { before: [work('two', ['-1']), work('one', ['+1', '+2'])], after: [work('one', ['+2'])] }, details: [[' 1', ' 2', '-1']] },
   { name: 'what an edit changed in a commit', facts: { before: [work('one', ['+1', '+2'])], after: [work('one', ['+1', '+3'])] }, details: [['-2', '+3']] },
   { name: 'the old and the new body', facts: { before: [work('one', ['+1'], { body: 'a\nb' })], after: [work('one', ['+1'], { body: 'a\nc' })] }, details: [[' a', '-b', '+c']] },
   { name: 'what a reset takes off', facts: { before: [work('one', ['+1'])], after: [] }, details: [['-1']] },

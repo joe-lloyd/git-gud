@@ -52,6 +52,16 @@ it('goes to a step, back to its start, and then to the step before', async () =>
   expect(player.state().elapsed).toBe(startOf(steps, 1))
 })
 
+it('stops where you drag the slider, and leaves the rest of the queue', async () => {
+  const { player, pass, rest } = handDriven(known)
+  await player.open([first, second], 'live')
+  pass(200)
+  player.seek(LENGTH - 100)
+  pass(1000)
+  rest()
+  expect(player.state()).toMatchObject({ change: { id: 'one' }, elapsed: LENGTH - 100, isPlaying: false, queue: [] })
+})
+
 it('skips a change git no longer knows, and closes when none is left', async () => {
   const { player } = handDriven(onlySecond)
   await player.open([first, second], 'live')

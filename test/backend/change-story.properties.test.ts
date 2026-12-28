@@ -8,13 +8,17 @@ const oldCommits = (amount: number): CommitFacts[] =>
   Array.from({ length: amount }, (_, index) =>
     commitOf({ sha: `old-${String(index)}`, subject: `commit ${String(index)}`, files: [{ path: `${String(index)}.ts`, status: 'added', lines: [{ mark: '+', text: String(index) }] }] }))
 
+const extra = ['x', 'y', 'z', 'q', 'r'].map((name) => commitOf({ sha: `extra-${name}`, subject: name, authoredAt: 7, files: [{ path: `${name}.ts`, status: 'added', lines: [] }] }))
+
 const rewrite = integer({ min: 1, max: 5 }).chain((amount) =>
   record({
     kept: shuffledSubarray(oldCommits(amount), { minLength: 1 }),
     words: array(constantFrom('', ' again'), { minLength: 5, maxLength: 5 }),
     newer: constantFrom(0, 1),
-  }).map(({ kept, words, newer }) => {
-    const after = kept.map((commit, index) => ({ ...commit, sha: commit.sha.replace('old', 'new'), subject: `${commit.subject}${words[index] ?? ''}` }))
+    added: integer({ min: 0, max: 5 }),
+  }).map(({ kept, words, newer, added }) => {
+    const rewritten = kept.map((commit, index) => ({ ...commit, sha: commit.sha.replace('old', 'new'), subject: `${commit.subject}${words[index] ?? ''}` }))
+    const after = rewritten.toSpliced(Math.min(added, kept.length), 0, ...extra.slice(0, added))
     return factsOf({ summary: changeOf({ kind: 'rebase' }), before: oldCommits(amount), after, upstream: { name: 'main', commits: Array.from({ length: newer }, () => commitOf({ sha: 'newer', subject: 'newer', authoredAt: 5 })) } })
   }),
 )

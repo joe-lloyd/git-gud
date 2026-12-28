@@ -45,6 +45,16 @@ it.each<{ name: string; view: 'busy' | 'free'; isWatching: boolean; over: Partia
   expect(player.state().change).toBeNull()
 })
 
+it('plays what an agent does soon after you did something yourself', async () => {
+  const { feed, git, player } = openFeed()
+  await feed.refresh('repo', 'free')
+  feed.noteOwnWrite(199_000, 200_000)
+  git.log = [change('agent', { at: 210 }), change('own', { at: 200 }), ...git.log]
+  await feed.refresh('repo', 'free')
+  await expect.poll(() => player.state().change?.id).toBe('agent')
+  expect([feed.state().unseen, player.state().queue]).toEqual([['agent'], []])
+})
+
 it('leaves the replay you opened alone when something new happens', async () => {
   const { feed, player, git } = openFeed()
   await feed.refresh('repo', 'free')

@@ -51,6 +51,21 @@ it.each<Scenario>([
     told: { actor: null, captions: ['Cuts topic off its old place and sticks it on top of main'], branch: ['three', 'two', 'one'] },
   },
   {
+    name: 'a rebase of a branch that is gone, onto one that moved on',
+    act: (shop) => {
+      three(shop)
+      shop.run('switch', '-qc', 'lower', 'main')
+      shop.commit('low', { 'low.ts': 'x\n' })
+      shop.wait()
+      shop.run('rebase', '-q', 'lower', 'topic')
+      shop.run('switch', '-q', 'lower')
+      shop.commit('lower still', { 'low.ts': 'y\n' })
+      shop.run('branch', '-qD', 'topic')
+    },
+    title: 'Rebased topic',
+    told: { actor: null, captions: ['Cuts topic off its old place and sticks it on top of lower'], branch: ['three', 'two', 'one'] },
+  },
+  {
     name: 'a cut, a fold and new words, for commits made in the same second',
     act: (shop) => {
       const [one, two, last] = three(shop)
