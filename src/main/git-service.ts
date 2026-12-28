@@ -8,6 +8,8 @@ import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "fs";
 import { access, readFile } from "fs/promises";
 import { tmpdir } from "os";
 import { isAbsolute, join } from "path";
+import { readChangeFacts, readChanges } from "./change-reader";
+import type { ChangeFacts, ChangeSummary } from "./peer-protocol";
 import { planRebase, type RebaseRefusal, type RebaseStep } from "./rebase-plan";
 import {
   buildReviewRefspec,
@@ -2488,6 +2490,14 @@ export class GitService {
     } finally {
       unlinkSync(tmpFile);
     }
+  }
+
+  async getChanges(limit = 40): Promise<ChangeSummary[]> {
+    return readChanges((args) => this.git.raw(args), limit);
+  }
+
+  async getChangeFacts(id: string): Promise<ChangeFacts | null> {
+    return readChangeFacts((args) => this.git.raw(args), id);
   }
 
   async getReflog(limit = 100): Promise<CommitNode[]> {

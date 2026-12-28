@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
+import type { ChangeFacts, ChangeSummary } from '@gitgud/peer-protocol'
 
 export type CommitNode = {
   sha: string
@@ -432,6 +433,8 @@ const gitApi = {
     ipcRenderer.invoke('patch:save', content, defaultName),
 
   getReflog: (limit?: number): Promise<CommitNode[]> => ipcRenderer.invoke('git:reflog', limit),
+  getChanges: (limit: number): Promise<ChangeSummary[] | null> => ipcRenderer.invoke('git:changes', limit),
+  getChangeFacts: (id: string): Promise<ChangeFacts | null> => ipcRenderer.invoke('git:change-facts', id),
   restoreFromReflog: (sha: string): Promise<Result> => ipcRenderer.invoke('git:reflog-restore', sha),
 
   cleanPreview: (opts: { dirs: boolean; ignored: boolean }): Promise<string[]> =>

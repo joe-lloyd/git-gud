@@ -283,6 +283,10 @@ const defs = {
       <polyline points="12 5 19 12 12 19" />
     </>,
   },
+  'play': { fill: true, paths: <path d="M7 4.5v15l12-7.5z" /> },
+  'pause': { fill: true, paths: <path d="M6 5h4v14H6zM14 5h4v14h-4z" /> },
+  'skip-back': { fill: true, paths: <path d="M5 5h3v14H5zM19 5v14L9 12z" /> },
+  'skip-forward': { fill: true, paths: <path d="M16 5h3v14h-3zM5 5v14l10-7z" /> },
   'chevron-down': {
     paths: <polyline points="6 9 12 15 18 9" />,
   },

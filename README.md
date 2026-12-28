@@ -27,6 +27,9 @@
   push for review (`refs/for/…` with topic/WIP), open changes rendered as
   nodes in the graph with amendment history on select, and Change-Id aware
   commit details.
+- **Watch your agents work** — a small log lists every commit, pick, merge and
+  rebase in the repository, whoever made it. Each one plays back as a before
+  and after animation, live or later.
 - **Transparent** — the Git Activity log shows every git command the app runs;
   a built-in console prompt covers the rest.
 - **Peer connections** — pair two Git Guds (LAN, Tailscale, or through the

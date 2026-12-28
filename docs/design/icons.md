@@ -90,6 +90,8 @@ marks in the console log (`↳`, `$`), and the graph's `◆` stash badge.
 | `arrow-down` | ↓ | Downward transfer: pull, stage |
 | `arrow-left` | ← | Back / take-current (conflict editor) |
 | `arrow-right` | → | Forward / take-incoming / switch-to / renamed-file status |
+| `play`, `pause` | ▶ ⏸ | Replay of a change |
+| `skip-back`, `skip-forward` | ⏮ ⏭ | One step back or on in a replay |
 | `chevron-down` | ˅ | Dropdown affordance (push options caret) |
 | `chevron-right` | › | Collapsed/expandable group |
 | `corner-down-right` | ↳ | Remote-tracking branch rows |

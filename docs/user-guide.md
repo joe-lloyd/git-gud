@@ -16,6 +16,7 @@ git-command-by-command support matrix, see [Git feature coverage](git-features.m
 - [Branches, tags, and stashes](#branches-tags-and-stashes)
 - [Drag a branch onto another](#drag-a-branch-onto-another)
 - [Rewriting history](#rewriting-history)
+- [Watching what changed](#watching-what-changed)
 - [Remotes and host sign-in](#remotes-and-host-sign-in)
 - [Merge conflicts](#merge-conflicts)
 - [Recovery and maintenance](#recovery-and-maintenance)
@@ -132,6 +133,31 @@ Right-click a commit:
 - **Reset --hard** to a commit (two-step confirm)
 - With a **contiguous multi-selection**: squash the range into one commit, or
   drop it entirely
+
+## Watching what changed
+
+![A rebase being replayed](screenshots/changes.png)
+
+**Changes**, at the bottom of the right panel, lists what happened in the
+repository, newest first: commits, amends, cherry-picks, merges, rebases,
+resets and new branches. It covers every worktree, and branches that are gone.
+Commits by an agent such as Claude or Codex carry its name.
+
+Click an entry to replay it from before to after. The graph shows commits being
+cut out, folded together and stuck on somewhere else. The right panel shows the
+lines and the message that changed.
+
+- **Watching** plays changes made outside the app as they happen. A replay
+  never starts while you read a diff, have a dialog open, write a commit
+  message, or when you made the change in the app yourself. Click it to turn
+  this off.
+- **Play new** plays what you have not seen yet, marked with a dot, up to ten
+  changes at a time.
+- Drag the slider, use the step buttons, or click a step in the log to look at
+  one moment. `Esc` closes the replay.
+
+The log shows the last 40 changes, read from git's own reflogs. Git does not
+record who ran a rebase or a reset, so those show no name.
 
 ## Remotes and host sign-in
 

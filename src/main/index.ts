@@ -1420,6 +1420,16 @@ app.whenReady().then(async () => {
     try { return await gitService.getReflog(limit) } catch { return [] }
   })
 
+  ipcMain.handle('git:changes', async (_event, limit?: number) => {
+    if (!gitService) return null
+    try { return await gitService.getChanges(limit) } catch { return null }
+  })
+
+  ipcMain.handle('git:change-facts', async (_event, id: string) => {
+    if (!gitService) return null
+    try { return await gitService.getChangeFacts(id) } catch { return null }
+  })
+
   ipcMain.handle('git:reflog-restore', async (_event, sha: string) => {
     if (!gitService) return { success: false, error: 'No repo' }
     return gitService.restoreFromReflog(sha)
