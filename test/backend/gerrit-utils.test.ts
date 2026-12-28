@@ -195,8 +195,9 @@ describe('detectGerrit', () => {
 describe('buildReviewRefspec', () => {
   const base = { remote: 'origin', targetBranch: 'main' }
 
-  it('builds the bare refspec', () => {
+  it('builds the bare refspec for the chosen branch', () => {
     expect(buildReviewRefspec(base)).toBe('HEAD:refs/for/main')
+    expect(buildReviewRefspec({ remote: 'gerrit', targetBranch: 'stable-3.9' })).toBe('HEAD:refs/for/stable-3.9')
   })
 
   it('appends single options', () => {

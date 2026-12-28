@@ -84,3 +84,34 @@ describe('highlightLines', () => {
     expect(out[1]).toBe('')
   })
 })
+
+it.each([
+  ['a.js', 'const x', 'keyword', 'const'],
+  ['a.tsx', 'const x', 'keyword', 'const'],
+  ['a.json', '{"a": 1}', 'number', '1'],
+  ['a.sh', 'echo hi # note', 'comment', '# note'],
+  ['build.bat', 'rem note', 'comment', 'rem note'],
+  ['a.css', 'a { color: red }', 'attribute', 'color'],
+  ['a.scss', '$gap: 4px;', 'variable', '$gap'],
+  ['a.less', '@gap: 4px;', 'variable', '@gap:'],
+  ['a.go', 'func f() {}', 'keyword', 'func'],
+  ['README.md', '- item', 'bullet', '-'],
+  ['logo.svg', '<!-- note -->', 'comment', '&lt;!-- note --&gt;'],
+  ['ci.yml', 'name: ci', 'attr', 'name:'],
+  ['Cargo.toml', '[package]', 'section', '[package]'],
+  ['Dockerfile', 'FROM node', 'keyword', 'FROM'],
+  ['Makefile', '# note', 'comment', '# note'],
+  ['a.py', 'def f(): pass', 'keyword', 'def'],
+  ['a.rs', 'fn f() {}', 'keyword', 'fn'],
+  ['a.c', 'return 0;', 'keyword', 'return'],
+  ['a.hpp', 'return 0;', 'keyword', 'return'],
+  ['a.cs', 'return x;', 'keyword', 'return'],
+  ['A.java', 'return x;', 'keyword', 'return'],
+  ['A.kt', 'return x', 'keyword', 'return'],
+  ['A.swift', 'return x', 'keyword', 'return'],
+  ['Gemfile', 'def f; end', 'keyword', 'def'],
+  ['a.php', '<?php return 1;', 'keyword', 'return'],
+  ['a.sql', 'select 1', 'keyword', 'select'],
+])('colours the code in %s', (...[file, code, token, text]) => {
+  expect(highlightLines(code, resolveLanguage(file)).join('\n')).toContain(`<span class="hljs-${token}">${text}</span>`)
+})
