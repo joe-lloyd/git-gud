@@ -32,7 +32,8 @@ it.each<{ name: string; isFree: boolean; isWatching: boolean; args: string[]; ov
   { name: 'while you are busy', isFree: false, isWatching: true, args: [], over: {}, unseen: ['new'] },
   { name: 'when you do not watch', isFree: true, isWatching: false, args: [], over: {}, unseen: ['new'] },
   { name: 'for a branch that only started', isFree: true, isWatching: true, args: [], over: { kind: 'start' }, unseen: ['new'] },
-  { name: 'for what you did in the app yourself', isFree: true, isWatching: true, args: ['-c', 'x=y', 'commit', '-m', 'mine'], over: { at: 500 }, unseen: [] },
+  { name: 'for what you did in the app yourself', isFree: true, isWatching: true, args: ['-c', 'x=y', 'commit', '-m', '--'], over: { at: 500 }, unseen: [] },
+  { name: 'for a branch you updated from its remote', isFree: true, isWatching: true, args: ['fetch', 'origin', 'topic:topic'], over: { at: 500, kind: 'update' }, unseen: [] },
 ])('does not start a replay $name', async ({ isFree, isWatching, args, over, unseen }) => {
   const { feed, git, player, desk } = openFeed()
   feed.watch(isWatching)
@@ -46,7 +47,7 @@ it.each<{ name: string; isFree: boolean; isWatching: boolean; args: string[]; ov
   expect(player.state().change).toBeNull()
 })
 
-it.each([[['add', '-A']], [['reset', 'HEAD', '--', 'a.ts']]])('still plays a commit by an agent while you run git %j', async (args) => {
+it.each([[['add', '-A']], [['reset', 'HEAD', '--', 'a.ts']], [['fetch', 'origin']]])('still plays a commit by an agent while you run git %j', async (args) => {
   const { feed, git, player } = openFeed()
   await feed.refresh('repo')
   feed.noteOwnCommand({ args, ts: 199_000, durationMs: 1400 })
@@ -76,7 +77,7 @@ it('stops the replay of a repository as soon as you go to another one', async ()
   feed.play(git.log)
   await expect.poll(() => player.state().change?.id).toBe('old')
   const going = feed.refresh('other')
-  expect(player.state().change).toBeNull()
+  expect([player.state().change, feed.state().changes]).toEqual([null, []])
   await going
 })
 
@@ -132,6 +133,24 @@ it('marks what happened in a repository while you looked at another one, also in
   git.log = [change('fourth', { at: 300 }), change('third', { at: 200 }), ...git.log]
   await feed.refresh('repo')
   expect(feed.state().unseen).toEqual(['fourth', 'third', 'second'])
+})
+
+const named = (branch: string): ChangeSummary[] => [change(`${branch}@200:b..c`, { at: 200 }), change(`${branch}@100:a..b`)]
+
+it('keeps what you have seen and not seen when a branch gets another name', async () => {
+  const { feed, git, desk } = openFeed()
+  desk.isFree = false
+  git.log = named('topic').slice(1)
+  await feed.refresh('repo')
+  git.log = named('topic')
+  await feed.refresh('repo')
+  git.log = named('renamed')
+  await feed.refresh('repo')
+  expect(feed.state().unseen).toEqual(['renamed@200:b..c'])
+  await feed.refresh('other')
+  git.log = named('again')
+  await feed.refresh('repo')
+  expect(feed.state().unseen).toEqual(['again@200:b..c'])
 })
 
 it('shows the newest answer when an older one comes in late', async () => {

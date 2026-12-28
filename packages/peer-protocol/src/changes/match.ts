@@ -1,4 +1,5 @@
 import type { ChangeFacts, CommitFacts, DiffLine, FileChange } from "./types";
+import { diffParts } from "./words";
 
 export interface Pair {
   old: CommitFacts;
@@ -24,6 +25,8 @@ interface Unmatched {
 }
 
 const ENOUGH_EVIDENCE = 0.5;
+
+const sum = (numbers: number[]): number => numbers.reduce((total, number) => total + number, 0);
 
 const pathsOf = (files: FileChange[]): Set<string> => new Set(files.map(({ path }) => path));
 
@@ -62,30 +65,28 @@ function pairTips({ pairs, old, now }: Unmatched): Unmatched {
   return oldTip && nowTip ? { pairs: [...pairs, { old: oldTip, now: nowTip }], old: olds, now: nows } : { pairs, old, now };
 }
 
-interface ChangedLine extends DiffLine {
-  path: string;
-}
+const editsOf = ({ lines }: FileChange): string[] => lines.filter(({ mark }) => mark !== " ").map(({ mark, text }) => mark + text);
 
-function changedLines({ files }: CommitFacts): Map<string, ChangedLine> {
-  const lines = new Map<string, ChangedLine>();
-  for (const { path, lines: all } of files) {
-    for (const { mark, text } of all) {
-      if (mark === " ") continue;
-      let copy = 1;
-      const nameOf = (): string => `${mark}${path}\n${text}\n${String(copy)}`;
-      while (lines.has(nameOf())) copy += 1;
-      lines.set(nameOf(), { path, mark, text });
+function countLines({ files }: CommitFacts): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    for (const edit of editsOf(file)) {
+      const name = `${edit}\n${file.path}`;
+      if (edit.slice(1).trim() !== "") counts.set(name, (counts.get(name) ?? 0) + 1);
     }
   }
-  return lines;
+  return counts;
 }
 
 function evidence(commit: CommitFacts, { old, now }: Pair): number {
-  const [before, after] = [changedLines(old), changedLines(now)];
-  const isNew = (line: string): boolean => after.has(line) && !before.has(line);
-  const isGone = (line: string): boolean => line.startsWith("-") && before.has(`+${line.slice(1)}`) && !after.has(`+${line.slice(1)}`);
-  const lines = [...changedLines(commit)].filter(([, { text }]) => text.trim() !== "").map(([name]) => name);
-  if (lines.length > 0) return lines.filter((line) => isNew(line) || isGone(line)).length / lines.length;
+  const [before, after] = [countLines(old), countLines(now)];
+  const gained = (name: string): number => Math.max(0, (after.get(name) ?? 0) - (before.get(name) ?? 0));
+  const lost = (name: string): number => Math.max(0, (before.get(name) ?? 0) - (after.get(name) ?? 0));
+  const lines = [...countLines(commit)];
+  if (lines.length > 0) {
+    const found = lines.map(([name, count]) => Math.min(count, gained(name) + (name.startsWith("-") ? lost(`+${name.slice(1)}`) : 0)));
+    return sum(found) / sum(lines.map(([, count]) => count));
+  }
   const known = pathsOf(old.files);
   return [...pathsOf(commit.files)].some((path) => pathsOf(now.files).has(path) && !known.has(path)) ? 1 : 0;
 }
@@ -106,19 +107,18 @@ export function matchRewrite({ before, after, summary }: ChangeFacts): Rewrite {
   return { pairs, folds, dropped: old.filter((commit) => folds.every((fold) => fold.commit !== commit)), added: now };
 }
 
-function editsBetweenLines(old: Map<string, ChangedLine>, now: Map<string, ChangedLine>): ChangedLine[] {
-  const own = (lines: Map<string, ChangedLine>, others: Map<string, ChangedLine>): ChangedLine[] => [...lines].filter(([name]) => !others.has(name)).map(([, line]) => line);
-  const undone = own(old, now).map((line): ChangedLine => ({ ...line, mark: line.mark === "+" ? "-" : "+" }));
-  return [...undone, ...own(now, old)].toSorted((a, b) => Number(a.mark === "+") - Number(b.mark === "+"));
+function editedLine({ mark, text }: DiffLine): DiffLine {
+  const isAdded = text.startsWith("+") === (mark === "+");
+  return { mark: isAdded ? "+" : "-", text: text.slice(1) };
 }
 
+const editsIn = ({ files }: CommitFacts, path: string): string[] => files.filter((file) => file.path === path).flatMap((file) => editsOf(file));
+
 export function editsBetween({ old, now }: Pair): FileChange[] {
-  const edits = editsBetweenLines(changedLines(old), changedLines(now));
-  return [...new Set(edits.map(({ path }) => path))].map((path) => ({
-    path,
-    status: "changed",
-    lines: edits.filter((line) => line.path === path).map(({ mark, text }) => ({ mark, text })),
-  }));
+  return [...pathsOf([...old.files, ...now.files])].flatMap((path) => {
+    const lines = diffParts(editsIn(old, path), editsIn(now, path)).filter(({ mark }) => mark !== " ").map((line) => editedLine(line));
+    return lines.length === 0 ? [] : { path, status: "changed", lines };
+  });
 }
 
 export function movedIds(old: string[], now: string[]): string[] {

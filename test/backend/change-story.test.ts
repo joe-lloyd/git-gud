@@ -101,6 +101,8 @@ it.each<{ name: string; facts: Partial<ChangeFacts>; details: string[][] }>([
   { name: 'a fold that only takes something back', facts: { before: [work('two', ['-1']), work('one', ['+1', '+2'])], after: [work('one', ['+2'])] }, details: [[' 1', ' 2', '-1']] },
   { name: 'what an edit changed in a commit', facts: { before: [work('one', ['+1', '+2'])], after: [work('one', ['+1', '+3'])] }, details: [['-2', '+3']] },
   { name: 'a line that is there twice now, and an empty one', facts: { before: [work('one', ['+1'])], after: [work('one', ['+1', '+1', '+'])] }, details: [['+1', '+']] },
+  { name: 'lines that changed places', facts: { before: [work('one', ['+1', '+2'])], after: [work('one', ['+2', '+1'])] }, details: [['-1', '+1']] },
+  { name: 'a fold that brings a line the commit already has', facts: { before: [work('two', ['+1']), work('one', ['+1'])], after: [work('one', ['+1', '+1'])] }, details: [[' 1', '+1']] },
   { name: 'the old and the new body', facts: { before: [work('one', ['+1'], { body: 'a\nb' })], after: [work('one', ['+1'], { body: 'a\nc' })] }, details: [[' a', '-b', '+c']] },
   { name: 'what a reset takes off', facts: { before: [work('one', ['+1'])], after: [] }, details: [['-1']] },
 ])('shows $name', ({ facts, details }) => {

@@ -59,8 +59,8 @@ export function diffWords(old: string, now: string): DiffLine[] {
   return joinWords(words);
 }
 
+export const diffParts = (old: string[], now: string[]): DiffLine[] => runsOf(pieces(old, now)).flat();
+
 const linesOf = (text: string): string[] => (text === "" ? [] : text.split("\n"));
 
-export function diffLines(old: string, now: string): DiffLine[] {
-  return runsOf(pieces(linesOf(old), linesOf(now))).flat();
-}
+export const diffLines = (old: string, now: string): DiffLine[] => diffParts(linesOf(old), linesOf(now));
