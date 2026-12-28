@@ -2,7 +2,7 @@
   "source": "src",
   "layers": {
     "main": { "imports": [] },
-    "preload": { "imports": [], "packages": ["electron"] },
+    "preload": { "imports": [], "packages": ["electron", "@gitgud/peer-protocol"] },
     "renderer": {
       "imports": ["preload"],
       "packages": ["@gitgud/peer-protocol", "highlight.js", "react", "react-dom"],

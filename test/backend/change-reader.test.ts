@@ -1,0 +1,146 @@
+import { replayOf } from '@gitgud/peer-protocol'
+import { expect, it } from 'vitest'
+import { readChangeFacts, readChanges } from '../../src/main/change-reader'
+import { openWorkshop, type Workshop } from './fixtures/workshop'
+
+function onTopic(): Workshop {
+  const shop = openWorkshop()
+  shop.commit('first', { 'row.ts': 'a\nb\nc\n' })
+  shop.wait()
+  shop.run('switch', '-qc', 'topic')
+  return shop
+}
+
+async function tell(shop: Workshop, title: string) {
+  const changes = await readChanges(shop.git, 40)
+  const change = changes.find((entry) => entry.title === title)
+  const facts = await readChangeFacts(shop.git, change?.id ?? '')
+  if (!change || !facts) throw new Error(`No change is called ${title}`)
+  const { steps } = replayOf(facts)
+  const last = steps.at(-1)?.view
+  const branch = last?.rows.filter(({ lane }) => lane === 0).map(({ id }) => last.cards[id]?.subject)
+  return { actor: change.actor, captions: steps.map(({ caption }) => caption), branch }
+}
+
+const three = (shop: Workshop): string[] => ['one', 'two', 'three'].map((name) => shop.commit(name, { [`${name}.ts`]: `${name}\n` }))
+
+interface Scenario {
+  name: string
+  act: (shop: Workshop) => void
+  title: string
+  told: { actor: string | null; captions: string[]; branch: string[] }
+}
+
+it.each<Scenario>([
+  {
+    name: 'a commit by an agent, code before tests',
+    act: (shop) => { shop.commit('fix: dates\n\nCo-Authored-By: Claude <noreply@anthropic.com>', { 'dates.test.ts': 'expect\n', 'row.ts': 'a\nB\nc\n' }) },
+    title: 'Committed “fix: dates”',
+    told: { actor: 'Claude', captions: ['Changes row.ts', 'Adds dates.test.ts', 'Commits it with a message'], branch: ['fix: dates'] },
+  },
+  {
+    name: 'a cherry-pick, with the branch it came from',
+    act: (shop) => { three(shop); shop.run('switch', '-qc', 'other', 'main'); shop.wait(); shop.run('cherry-pick', 'topic') },
+    title: 'Picked “three”',
+    told: { actor: null, captions: ['Copies “three” from topic and sticks the copy on other'], branch: ['three'] },
+  },
+  {
+    name: 'a rebase onto a main that moved on',
+    act: (shop) => { three(shop); shop.run('switch', '-q', 'main'); shop.commit('newer', { 'newer.ts': 'x\n' }); shop.wait(); shop.run('rebase', '-q', 'main', 'topic') },
+    title: 'Rebased topic',
+    told: { actor: null, captions: ['Cuts topic off its old place and sticks it on top of main'], branch: ['three', 'two', 'one'] },
+  },
+  {
+    name: 'a cut, a fold and new words, for commits made in the same second',
+    act: (shop) => {
+      const [one, two, last] = three(shop)
+      const wip = shop.commit('wip', { 'wip.ts': 'x\n' })
+      const more = shop.commit('more', { 'more.ts': 'y\n' })
+      shop.wait()
+      shop.rebaseWith([`pick ${String(one)}`, `pick ${String(two)}`, `squash ${more}`, `pick ${String(last)}`, `drop ${wip}`], 'two and more\n')
+    },
+    title: 'Rebased topic',
+    told: { actor: null, captions: ['Cuts out “wip”', 'Folds “more” into “two”', 'Rewrites the message of “two”'], branch: ['three', 'two and more', 'one'] },
+  },
+  {
+    name: 'a commit moved down the branch',
+    act: (shop) => { const [one, two, last] = three(shop); shop.wait(); shop.rebaseWith([last, one, two].map((sha) => `pick ${String(sha)}`)) },
+    title: 'Rebased topic',
+    told: { actor: null, captions: ['Cuts out “three” and sticks it at the start of the branch'], branch: ['two', 'one', 'three'] },
+  },
+  {
+    name: 'an amend that changes the message and a file',
+    act: (shop) => { three(shop); shop.wait(); shop.write('three.ts', 'three\nfour\n'); shop.run('commit', '-qa', '--amend', '-m', 'three and four') },
+    title: 'Amended “three and four”',
+    told: { actor: null, captions: ['Rewrites the message of “three”', 'Changes what is in “three and four”'], branch: ['three and four', 'two', 'one'] },
+  },
+  {
+    name: 'a reset',
+    act: (shop) => { three(shop); shop.wait(); shop.run('reset', '-q', '--hard', 'HEAD~2') },
+    title: 'Reset topic',
+    told: { actor: null, captions: ['Takes 2 commits off topic'], branch: ['one'] },
+  },
+  {
+    name: 'a merge',
+    act: (shop) => { three(shop); shop.run('switch', '-qc', 'release', 'main'); shop.wait(); shop.run('merge', '-q', '--no-ff', '-m', 'merge topic', 'topic') },
+    title: 'Merged topic into release',
+    told: { actor: null, captions: ['Merges topic into release'], branch: ['merge topic'] },
+  },
+  {
+    name: 'a fast-forward',
+    act: (shop) => { three(shop); shop.run('switch', '-qc', 'release', 'main'); shop.wait(); shop.run('merge', '-q', 'topic') },
+    title: 'Updated release',
+    told: { actor: null, captions: ['Brings in 3 commits'], branch: ['three', 'two', 'one'] },
+  },
+  {
+    name: 'a new branch',
+    act: (shop) => { three(shop) },
+    title: 'Started topic',
+    told: { actor: null, captions: ['Starts topic at “first”'], branch: [] },
+  },
+  {
+    name: 'work in another worktree on a branch that is gone',
+    act: (shop) => {
+      const side = shop.side('agent')
+      side.wait()
+      side.commit('from the side', { 'side.ts': 'x\n' })
+      side.run('switch', '-q', '--detach')
+      shop.run('branch', '-qD', 'agent')
+    },
+    title: 'Committed “from the side”',
+    told: { actor: null, captions: ['Adds side.ts', 'Commits it with a message'], branch: ['from the side'] },
+  },
+])('tells $name', async ({ act, title, told }) => {
+  const shop = onTopic()
+  act(shop)
+  expect(await tell(shop, title)).toEqual(told)
+})
+
+it('does not call the commits of a rebased lower branch cut out', async () => {
+  const shop = onTopic()
+  three(shop)
+  shop.run('switch', '-qc', 'upper')
+  shop.commit('on top', { 'top.ts': 'x\n' })
+  shop.run('switch', '-q', 'main')
+  shop.commit('newer', { 'newer.ts': 'x\n' })
+  shop.wait()
+  shop.run('rebase', '-q', 'main', 'topic')
+  shop.wait()
+  shop.run('rebase', '-q', 'topic', 'upper')
+
+  expect(await tell(shop, 'Rebased upper')).toEqual({ actor: null, captions: ['Cuts upper off its old place and sticks it on top of topic'], branch: ['on top'] })
+})
+
+it('lists what happened newest first, also within one second', async () => {
+  const shop = onTopic()
+  const [one, two, last] = three(shop)
+  shop.rebaseWith([one, last, two].map((sha) => `pick ${String(sha)}`))
+
+  const changes = await readChanges(shop.git, 5)
+  expect(changes.map(({ title }) => title)).toEqual(['Rebased topic', 'Committed “three”', 'Committed “two”', 'Committed “one”', 'Started topic'])
+})
+
+it('knows nothing about a change that is not in the log', async () => {
+  const { git } = onTopic()
+  expect(await readChangeFacts(git, 'topic@1:a..b')).toBeNull()
+})

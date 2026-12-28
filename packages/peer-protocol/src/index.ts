@@ -29,6 +29,7 @@ export const PAIR_LOCKOUT_MS = 60_000;
 
 export const PEER_URI_SCHEME = "gitgud-peer://";
 
+export * from "./changes";
 export * from "./forge";
 
 // ── Types ───────────────────────────────────────────────────────────────
@@ -130,6 +131,8 @@ export const READ_METHODS: ReadonlySet<string> = new Set([
   "isBisecting",
   "gerritRefTarget",
   "getRebaseCommits",
+  "getChanges",
+  "getChangeFacts",
 ]);
 
 // Every mutating GitService method. Kept explicit (rather than "any function
