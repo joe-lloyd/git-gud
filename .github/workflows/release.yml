@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -62,7 +62,46 @@ jobs:
       # with `pnpm build:icon` when the SVG changes (it needs the Electron
       # binary, which --ignore-scripts intentionally skips in CI).
 
-      - name: Package + publish
+      # The Mac app is packaged first and uploaded after. macOS's malware
+      # scanner can hold a new disk image open ("hdiutil: Resource busy"), so
+      # packaging may need another try, and a try that failed halfway must not
+      # leave files on the release.
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            pnpm exec electron-builder --publish never && exit 0
+            echo "::warning::packaging attempt $attempt failed"
+            rm -rf dist
+            sleep 15
+          done
+          exit 1
+
+      # Same names electron-builder publishes under: latest-mac.yml, which the
+      # updater reads, lists them with hyphens.
+      - name: Collect release files (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mkdir upload
+          for f in dist/*.dmg dist/*.zip; do name="$(basename "$f")"; mv "$f" "upload/${name// /-}"; done
+          cp dist/latest-mac.yml upload/
+          sed -n 's/^  - url: //p' upload/latest-mac.yml | while read -r f; do test -s "upload/$f"; done
+          test "$(ls upload | wc -l)" -eq 5
+          ls -l upload
+
+      - name: Publish (macOS)
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The release is created by the Linux and Windows jobs; wait for it.
+          for i in $(seq 1 30); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 20; done
+          gh release upload "$GITHUB_REF_NAME" upload/* --clobber
+
+      - name: Package + publish (Linux, Windows)
+        if: runner.os != 'macOS'
         env:
           # electron-builder reads this to attach artifacts to the GitHub
           # Release. Auto-provided in CI, no secret config needed.
