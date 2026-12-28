@@ -1103,9 +1103,7 @@
     "unicorn-js/prefer-get-or-insert-computed": [
       "error"
     ],
-    "unicorn-js/prefer-global-number-constants": [
-      "error"
-    ],
+    "unicorn-js/prefer-global-number-constants": "off",
     "unicorn-js/prefer-group-by": "off",
     "unicorn-js/prefer-has-check": [
       "error"

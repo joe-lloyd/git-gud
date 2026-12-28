@@ -40,8 +40,13 @@ describe('parseGitReview', () => {
   })
 
   it('ignores keys outside the [gerrit] section', () => {
-    const content = ['[other]', 'host=nope.example.org', '[gerrit]', 'host=yes.example.org'].join('\n')
-    expect(parseGitReview(content).host).toBe('yes.example.org')
+    const content = ['project=stray', '[ Gerrit ]', 'host=yes.example.org', '[other]', 'host=nope.example.org'].join('\n')
+    expect(parseGitReview(content)).toMatchObject({ host: 'yes.example.org', project: undefined })
+  })
+
+  it('tolerates spaces, comments and lines without a value', () => {
+    const content = ['  [gerrit]  ', ' host = a.example.org ', '#port=1', ';port=2', '[other] x', '#[other]', 'project=a.github/b', 'projects'].join('\r\n')
+    expect(parseGitReview(content)).toEqual({ host: 'a.example.org', port: undefined, project: 'a.github/b', defaultBranch: undefined })
   })
 
   it('handles an empty file', () => {
@@ -63,6 +68,12 @@ describe('urlLooksLikeGerrit', () => {
     'https://chromium.googlesource.com/chromium/src',
     'https://review.opendev.org/openstack/nova',
     'https://android-review.googlesource.com/platform/build',
+    'https://googlesource.com/project',
+    'https://code-review.example.org/tools/repo',
+    'https://my.gerrit/tools/repo',
+    'https://example.org/gerrit',
+    'https://example.org/a/tools/repo',
+    ' ssh://example.org:29418 ',
   ])('matches %s', (url) => {
     expect(urlLooksLikeGerrit(url)).toBe(true)
   })
@@ -72,6 +83,12 @@ describe('urlLooksLikeGerrit', () => {
     'https://gitlab.com/group/project.git',
     'ssh://git@bitbucket.org:7999/proj/repo.git',
     'https://example.org/owner/gerrit-tools-name', // "gerrit" only inside a segment name
+    'https://googlesource.com.example.org/repo',
+    'https://preview.example.org/tools/repo',
+    'https://mygerrit.example.org/tools/repo',
+    'https://example.org/b/a/tools/repo',
+    'ssh://example.org/a/tools/repo',
+    '/srv/git/repo',
   ])('does not match %s', (url) => {
     expect(urlLooksLikeGerrit(url)).toBe(false)
   })
@@ -90,7 +107,18 @@ describe('parseRemoteUrl / derivations', () => {
     })
   })
 
+  it('parses what is left out, and refuses what is not a remote', () => {
+    expect(parseRemoteUrl(' https://example.org ')).toEqual({ protocol: 'https', host: 'example.org', port: undefined, path: '/' })
+    expect(parseRemoteUrl('host.example.org:repo')).toEqual({ protocol: 'ssh', host: 'host.example.org', path: '/repo' })
+    const others = ['/srv/git/repo', './repo', './a/b:c', 'https://', 'https://example.org:port/x', 'see https://example.org/x']
+    expect(others.filter((other) => parseRemoteUrl(other) !== null)).toEqual([])
+  })
+
   it('derives the project name, stripping /a/ and .git', () => {
+    expect(projectFromRemoteUrl('host:/srv/a/b.github/')).toBe('srv/a/b.github')
+    expect(projectFromRemoteUrl('https://example.org//')).toBeUndefined()
+    expect(projectFromRemoteUrl('https://example.org//tools//')).toBe('tools')
+    expect(projectFromRemoteUrl('/srv/git/repo')).toBeUndefined()
     expect(projectFromRemoteUrl('https://review.example.org/a/tools/repo.git')).toBe('tools/repo')
     expect(projectFromRemoteUrl('ssh://jdoe@review.example.org:29418/tools/repo')).toBe('tools/repo')
   })
@@ -111,10 +139,28 @@ describe('detectGerrit', () => {
   })
   afterEach(() => rmSync(repo, { recursive: true, force: true }))
 
-  it('reports nothing for a plain GitHub repo', () => {
-    const d = detectGerrit(repo, [{ name: 'origin', url: 'git@github.com:owner/repo.git' }])
-    expect(d.likely).toBe(false)
-    expect(d.signals).toEqual([])
+  it('reports nothing for a plain GitHub repo, with or without a hook of its own', () => {
+    writeFileSync(join(repo, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\nexit 0\n')
+    writeFileSync(join(repo, '.gitreview'), '[other]\nhost=x\n')
+    const github = { name: 'origin', url: 'https://github.com/owner/repo.git' }
+    expect(detectGerrit(repo, [github])).toEqual({
+      likely: false, signals: [], remote: 'origin', host: 'https://github.com', project: 'owner/repo', defaultBranch: undefined,
+    })
+    expect(detectGerrit(repo, []).remote).toBeUndefined()
+  })
+
+  it('pushes to the Gerrit remote, else to origin, else to the first one', () => {
+    const [fork, origin, review] = [
+      { name: 'fork', url: 'https://github.com/me/repo' }, { name: 'origin', url: 'https://github.com/owner/repo' }, { name: 'review', url: 'https://review.example.org/repo' },
+    ]
+    expect(detectGerrit(repo, [fork, origin, review]).remote).toBe('review')
+    expect(detectGerrit(repo, [fork, origin]).remote).toBe('origin')
+    expect(detectGerrit(repo, [fork]).remote).toBe('fork')
+  })
+
+  it('takes a project without a host from .gitreview', () => {
+    writeFileSync(join(repo, '.gitreview'), '[gerrit]\nproject=tools/repo\n')
+    expect(detectGerrit(repo, [])).toMatchObject({ likely: true, host: undefined, project: 'tools/repo' })
   })
 
   it('flags .gitreview and harvests host/project/branch from it', () => {
@@ -201,6 +247,8 @@ describe('REST plumbing', () => {
   it('strips the XSSI prefix', () => {
     expect(stripXssiPrefix(")]}'\n[{\"a\":1}]")).toBe('[{"a":1}]')
     expect(stripXssiPrefix('[{"a":1}]')).toBe('[{"a":1}]')
+    expect(stripXssiPrefix(")]}'[]")).toBe('[]')
+    expect(stripXssiPrefix("[\")]}'\"]")).toBe("[\")]}'\"]")
   })
 
   it('maps a Gerrit change entry', () => {
@@ -241,11 +289,12 @@ describe('REST plumbing', () => {
   })
 
   it('survives missing optional fields', () => {
-    const change = mapGerritChange('https://review.example.org', { _number: 1, subject: 's' })
-    expect(change.owner).toBe('unknown')
-    expect(change.patchset).toBe(0)
-    expect(change.wip).toBe(false)
-    expect(change.patchsets).toEqual([])
+    const none = { id: '', number: 0, subject: '', owner: 'unknown', branch: '', patchset: 0, wip: false, updated: '', currentSha: undefined, currentRef: undefined }
+    expect(mapGerritChange(' https://review.example.org// ', {})).toEqual({ ...none, url: 'https://review.example.org/c//+/', patchsets: [] })
+    expect(mapGerritChange('https://r', { current_revision: 'a' })).toMatchObject({ patchset: 0, currentSha: 'a', currentRef: undefined })
+    expect(mapGerritChange('https://r', { revisions: { a: null, b: { ref: '' }, c: { ref: 7 } } }).patchsets).toEqual(
+      ['a', 'b', 'c'].map((sha) => ({ sha, number: 0, created: '', kind: '' })),
+    )
   })
 })
 
@@ -255,6 +304,7 @@ describe('canonicalGerritRestHost', () => {
       .toBe('https://myproject-review.googlesource.com')
     expect(canonicalGerritRestHost('https://chromium.googlesource.com/chromium/src'))
       .toBe('https://chromium-review.googlesource.com/chromium/src')
+    expect(canonicalGerritRestHost('HTTP://x.googlesource.com:80')).toBe('HTTP://x-review.googlesource.com:80')
   })
 
   it('leaves -review hosts and non-googlesource hosts alone', () => {
@@ -263,6 +313,7 @@ describe('canonicalGerritRestHost', () => {
     expect(canonicalGerritRestHost('https://review.example.org'))
       .toBe('https://review.example.org')
     expect(canonicalGerritRestHost('')).toBe('')
+    expect(canonicalGerritRestHost('see https://x.googlesource.com')).toBe('see https://x.googlesource.com')
   })
 
   it('does not rewrite lookalike domains', () => {
@@ -308,6 +359,12 @@ describe('buildChangeRefFetchSpecs', () => {
     ])
   })
 
+  it('skips patchsets without a number or a change ref', () => {
+    const patchsets = [{ number: 0, ref: 'refs/changes/01/1/0' }, { number: 1, ref: 'refs/heads/main' }]
+    expect(buildChangeRefFetchSpecs([{ number: 1, currentRef: 'refs/changes/01/1/2', patchsets }])).toEqual(['+refs/changes/01/1/2:refs/gitgud/changes/1'])
+    expect(buildChangeRefFetchSpecs([{ number: 1, currentRef: 'refs/changes/01/1/2' }])).toHaveLength(1)
+  })
+
   it('derives Gerrit\'s sharded change ref', () => {
     expect(gerritPatchsetRef(1234, 5)).toBe('refs/changes/34/1234/5')
     expect(gerritPatchsetRef(7, 1)).toBe('refs/changes/07/7/1')
@@ -318,6 +375,7 @@ describe('buildChangeRefFetchSpecs', () => {
     const keep = changeRefKeepSet([
       { number: 9, currentRef: 'refs/changes/09/9/2', patchsets: [{ number: 2 }, { number: 1 }] },
       { number: 3, currentRef: 'refs/changes/03/3/1' },
+      { number: 0, currentRef: 'refs/changes/00/0/1' },
     ])
     expect([...keep].sort()).toEqual([
       'refs/gitgud/changes/3',
@@ -326,6 +384,8 @@ describe('buildChangeRefFetchSpecs', () => {
     ])
   })
 })
+
+const line = (domain: string, expires: string, ...nameAndValue: string[]) => [domain, 'TRUE', '/', 'TRUE', expires, ...nameAndValue].join('\t')
 
 describe('cookieHeaderForHost', () => {
   const NOW = 1_800_000_000_000 // fixed "now" (ms)
@@ -357,6 +417,15 @@ describe('cookieHeaderForHost', () => {
 
   it('skips expired cookies', () => {
     expect(cookieHeaderForHost(FILE, 'https://www.expired.example.org', NOW)).toBeUndefined()
+  })
+
+  it('reads every matching line, whatever its spacing, and skips broken ones', () => {
+    const file = [
+      line(' A.example.org ', '0', ' one ', 'x', 'y '), line('.example.org', 'never', 'two', '2'), line('example.org', String(NOW / 1000), 'three', '3'),
+      line('example.org', '0', '', 'nameless'), line('', '0', 'homeless', 'v'), 'example.org\tTRUE\t/', line('#example.org', '0', 'comment', 'v'), '',
+    ].join('\n')
+    expect(cookieHeaderForHost(file, 'https://a.example.org:8443/path?x=http://y', NOW)).toBe('one=x\ty; two=2; three=3')
+    expect(cookieHeaderForHost(line('a.org#HttpOnly_', '0', 'n', 'v'), 'a.org', NOW)).toBeUndefined()
   })
 
   it('handles empty files and comments', () => {

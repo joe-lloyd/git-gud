@@ -5,37 +5,6 @@ import { mkdtempSync, realpathSync, writeFileSync, rmSync, existsSync } from 'fs
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 
-describe('isIndexLockError', () => {
-  it('matches git\'s POSIX lock fatal', () => {
-    expect(isIndexLockError(
-      "fatal: Unable to create '/home/me/proj/.git/index.lock': File exists.",
-    )).toBe(true)
-  })
-
-  it('matches the Windows backslash form', () => {
-    expect(isIndexLockError(
-      "fatal: Unable to create 'C:\\Users\\me\\proj\\.git\\index.lock': File exists.",
-    )).toBe(true)
-  })
-
-  it("matches a linked worktree's lock path", () => {
-    expect(isIndexLockError(
-      "fatal: Unable to create '/proj/.git/worktrees/feat/index.lock': File exists.",
-    )).toBe(true)
-  })
-
-  it('matches an Error object, not just a string', () => {
-    const e = new Error("fatal: Unable to create '/p/.git/index.lock': File exists.")
-    expect(isIndexLockError(e)).toBe(true)
-  })
-
-  it('ignores unrelated failures', () => {
-    expect(isIndexLockError('fatal: pathspec "nope" did not match any files')).toBe(false)
-    expect(isIndexLockError("fatal: Unable to create '/p/.git/HEAD.lock': File exists.")).toBe(false)
-    expect(isIndexLockError(undefined)).toBe(false)
-  })
-})
-
 describe('GitService.removeIndexLock', () => {
   let tmpRepoPath: string
   let git: SimpleGit

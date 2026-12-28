@@ -27,11 +27,11 @@ const hostName = stringMatching(/^[a-z][a-z0-9-]{0,20}(\.[a-z][a-z0-9]{1,8}){0,3
 const nameOrIpV4 = oneof(hostName, ipV4());
 const ipV6 = array(stringMatching(/^[0-9a-f]{1,4}$/), { minLength: 8, maxLength: 8 }).map((groups) => groups.join(":"));
 const fingerprintHex = stringMatching(/^[0-9A-F]{64}$/);
-const folder = stringMatching(/^[^/\\:\0]{1,12}$/u);
+const folder = stringMatching(/^[^/\\\0]{1,12}$/u);
 const folders = array(folder, { minLength: 1, maxLength: 5 }).map((names) => names.join("/"));
 
 const remotePath = oneof(
-  folders.map((path) => `/${path}`),
+  folders.filter((path) => !/^[a-z]:/i.test(path)).map((path) => `/${path}`),
   tuple(constantFrom("C", "d"), folders).map(([drive, path]) => `${drive}:/${path}`),
   folders.map((path) => `//wsl$/${path}`),
 );
@@ -60,12 +60,10 @@ const pairing: Arbitrary<PairingQrPayload> = record(
 
 const joined = (host: string, onPort: number) => `${host}:${String(onPort)}`;
 
-const networkBits = (ip: string, bits: number) =>
-  ip
-    .split(".")
-    .map((part) => Number(part).toString(2).padStart(8, "0"))
-    .join("")
-    .slice(0, bits);
+function withBitFlipped(ip: string, bit: number): string {
+  const flipped = ip.split(".").map((part, index) => (index === Math.floor(bit / 8) ? Number(part) ^ (0x80 >> (bit % 8)) : part));
+  return flipped.join(".");
+}
 
 function chunksOf(stream: string, size: number): string[] {
   return Array.from({ length: Math.ceil(stream.length / size) }, (_, index) => stream.slice(index * size, (index + 1) * size));
@@ -154,9 +152,10 @@ it("splits any host and port that were joined, IPv6 included", async () => {
 
 it("matches an address range exactly when the network bits agree", async () => {
   await assert(
-    property(ipV4(), ipV4(), integer({ min: 0, max: 32 }), (address, base, bits) => {
-      const isSameNetwork = networkBits(address, bits) === networkBits(base, bits);
-      expect(ipInCidr(address, `${base}/${String(bits)}`)).toBe(isSameNetwork);
+    property(ipV4(), integer({ min: 0, max: 31 }), integer({ min: 0, max: 32 }), (address, changedBit, bits) => {
+      const neighbour = withBitFlipped(address, changedBit);
+      expect(ipInCidr(address, `${address}/${String(bits)}`)).toBe(true);
+      expect(ipInCidr(neighbour, `${address}/${String(bits)}`)).toBe(changedBit >= bits);
     }),
   );
 });

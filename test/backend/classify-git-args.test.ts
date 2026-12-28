@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { classifyGitArgs, classifyPullError, isMissingRemoteRef, parseOverwrittenFiles } from '../../src/main/git-service'
+import { classifyGitArgs, classifyPullError, isIndexLockError, isMissingRemoteRef, parseOverwrittenFiles } from '../../src/main/git-service'
 
 // The git-activity console hides `read` commands by default (routine refresh
 // polling) and always shows `write` commands (mutations). Anything unknown
@@ -22,7 +22,7 @@ describe('classifyGitArgs', () => {
       ['rerere', 'status'],
       ['clean', '-n', '-d'],
       ['branch', '--list', 'feature'],
-      ['tag'],
+      ['tag'], ['tag', '-l', 'v*'], ['remote'], ['remote', 'show', 'origin'], ['--no-pager', 'log'],
     ]
     for (const args of reads) {
       expect(classifyGitArgs(args), args.join(' ')).toBe('read')
@@ -47,6 +47,7 @@ describe('classifyGitArgs', () => {
       ['clean', '-f', '-d'],
       ['config', 'user.name', 'Joe'],
       ['worktree', 'add', '/tmp/wt', 'branch'],
+      ['rerere', 'forget', 'a.txt'], ['notes', 'list'], ['fetch', '--list', '--get', '-n'], ['am', 'status'], ['tag', 'v1-l'], ['--no-pager', 'push'],
     ]
     for (const args of writes) {
       expect(classifyGitArgs(args), args.join(' ')).toBe('write')
@@ -73,6 +74,10 @@ describe('classifyPullError', () => {
     expect(classifyPullError('error: Your local changes to the following files would be overwritten by merge:\n\ta.txt')).toBe('dirty')
     expect(classifyPullError('error: Your local changes would be overwritten by cherry-pick.')).toBe('dirty')
     expect(classifyPullError('error: cannot pull with rebase: You have unstaged changes.')).toBe('dirty')
+    expect(classifyPullError('error: cannot rebase: You have uncommitted changes.')).toBe('dirty')
+    expect(classifyPullError('Please commit your changes or stash them before you switch branches.')).toBe('dirty')
+    expect(classifyPullError('fatal: cannot rebase: your index contains uncommitted changes.')).toBe('dirty')
+    expect(classifyPullError('error: untracked working tree file would be overwritten by merge')).toBe('untracked')
     expect(classifyPullError('error: The following untracked working tree files would be overwritten by checkout:\n\tn.txt')).toBe('untracked')
   })
   it('ignores the "pulling without specifying" warning git 2.27 to 2.33 print on every pull', () => {
@@ -91,6 +96,14 @@ describe('classifyPullError', () => {
     const msg = 'Error: error: The following untracked working tree files would be overwritten by merge:\n\tnotes.txt\n\tdocs/a b.md\nPlease move or remove them before you merge.\nAborting'
     expect(parseOverwrittenFiles(msg)).toEqual(['notes.txt', 'docs/a b.md'])
     expect(parseOverwrittenFiles('nothing here')).toEqual([])
+    expect(parseOverwrittenFiles('\tstray\nwould be overwritten by merge:\n    a.txt\n\ta.txt\nAborting\n\tlate')).toEqual(['a.txt'])
+  })
+  it('tells a refused sign-in from what it does not know', () => {
+    expect(classifyPullError("fatal: could not read Username for 'https://github.com': terminal prompts disabled")).toBe('auth')
+    expect(classifyPullError('fatal: Authentication failed')).toBe('auth')
+    expect(classifyPullError('fatal: unable to access the host')).toBe('unknown')
+    expect(classifyPullError('error: a rebase is still in progress')).toBe('in-progress')
+    expect(classifyPullError('conflict during merge')).toBe('conflict')
   })
   it('classifies a refused fast-forward', () => {
     expect(classifyPullError('fatal: Not possible to fast-forward, aborting.')).toBe('not-ff')
@@ -105,5 +118,36 @@ describe('isMissingRemoteRef', () => {
     expect(isMissingRemoteRef("error: unable to delete 'master': remote ref does not exist")).toBe(true)
     expect(isMissingRemoteRef('error: failed to push some refs')).toBe(false)
     expect(isMissingRemoteRef('fatal: Authentication failed')).toBe(false)
+  })
+})
+
+describe('isIndexLockError', () => {
+  it('matches git\'s POSIX lock fatal', () => {
+    expect(isIndexLockError(
+      "fatal: Unable to create '/home/me/proj/.git/index.lock': File exists.",
+    )).toBe(true)
+  })
+
+  it('matches the Windows backslash form', () => {
+    expect(isIndexLockError(
+      String.raw`fatal: Unable to create 'C:\Users\me\proj\.git\index.lock': File exists.`,
+    )).toBe(true)
+  })
+
+  it("matches a linked worktree's lock path", () => {
+    expect(isIndexLockError(
+      "fatal: Unable to create '/proj/.git/worktrees/feat/index.lock': File exists.",
+    )).toBe(true)
+  })
+
+  it('matches an Error object, not just a string', () => {
+    const e = new Error("fatal: Unable to create '/p/.git/index.lock': File exists.")
+    expect(isIndexLockError(e)).toBe(true)
+  })
+
+  it('ignores unrelated failures', () => {
+    expect(isIndexLockError('fatal: pathspec "nope" did not match any files')).toBe(false)
+    expect(isIndexLockError("fatal: Unable to create '/p/.git/HEAD.lock': File exists.")).toBe(false)
+    expect(isIndexLockError(null)).toBe(false)
   })
 })

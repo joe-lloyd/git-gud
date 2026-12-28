@@ -6,6 +6,11 @@ describe('compareVersions / isNewerVersion', () => {
     expect(isNewerVersion('1.10.0', '1.11.0')).toBe(true)
     expect(isNewerVersion('1.11.0', '1.10.9')).toBe(false)
     expect(compareVersions('v2.0.0', '2.0.0')).toBe(0)
+    expect(isNewerVersion('2.0.0', '2.0.0')).toBe(false)
+    expect(isNewerVersion('9', ' 10.0.1 ')).toBe(true)
+    expect(compareVersions('1', '1.0.0')).toBe(0)
+    expect(compareVersions('nightly', 'see v1.0.0')).toBe(0)
+    expect(compareVersions('nightly', '0.0.0')).toBe(0)
   })
   it('ranks a prerelease below its release and stable above older dev builds', () => {
     expect(isNewerVersion('1.11.0-dev.1', '1.11.0')).toBe(true)   // dev → stable upgrade
@@ -15,8 +20,13 @@ describe('compareVersions / isNewerVersion', () => {
   })
   it('compares prerelease identifiers numerically', () => {
     expect(isNewerVersion('1.11.0-dev.9', '1.11.0-dev.10')).toBe(true)
+    expect(isNewerVersion('1.11.0-dev.10', '1.11.0-dev.12')).toBe(true)
     expect(isNewerVersion('1.11.0-dev.10', '1.11.0-dev.9')).toBe(false)
     expect(compareVersions('1.11.0-dev.1', '1.11.0-dev.1')).toBe(0)
+    for (const word of ['1a', 'a1']) {
+      expect(compareVersions(`1.0.0-${word}`, '1.0.0-2')).toBe(1)
+      expect(compareVersions('1.0.0-2', `1.0.0-${word}`)).toBe(-1)
+    }
   })
 })
 
@@ -37,6 +47,11 @@ describe('pickRelease', () => {
   })
   it('returns null when nothing qualifies', () => {
     expect(pickRelease([], 'dev')).toBeNull()
+    expect(pickRelease([{ tag_name: 'nightly', prerelease: false }, { tag_name: 'app-1.0', prerelease: false }], 'dev')).toBeNull()
+  })
+  it('reads tags with or without the v, and keeps the first of two equal ones', () => {
+    const [plain, prefixed] = [{ tag_name: '10.12', prerelease: false }, { tag_name: 'v10.12.0', prerelease: false }]
+    expect(pickRelease([plain, prefixed], 'stable')).toBe(plain)
   })
 })
 
@@ -45,6 +60,7 @@ describe('channel defaults', () => {
     expect(defaultChannelFor('1.11.0-dev.1')).toBe('dev')
     expect(defaultChannelFor('1.11.0')).toBe('stable')
     expect(isUpdateChannel('dev')).toBe(true)
+    expect(isUpdateChannel('stable')).toBe(true)
     expect(isUpdateChannel('nightly')).toBe(false)
   })
 })

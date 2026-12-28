@@ -1,16 +1,11 @@
 import { expect, it } from "vitest";
-import { array, assert, constantFrom, nat, oneof, option, property, tuple } from "fast-check";
+import { array, assert, constantFrom, option, property, tuple } from "fast-check";
 import { compareVersions as compareOnPhone, newerApk, parseReleases } from "../../apps/companion/src/apkRelease";
 import { compareVersions as compareOnDesktop, pickRelease } from "../../src/main/update-channel";
 
-const prereleasePart = oneof(
-  nat(12).map(String),
-  constantFrom("dev", "alpha", "beta", "rc"),
-);
-const prerelease = array(prereleasePart, { minLength: 1, maxLength: 3 }).map((parts) => `-${parts.join(".")}`);
-const version = tuple(nat(3), nat(3), nat(12), option(prerelease, { nil: "" })).map(
-  ([major, minor, patch, suffix]) => `${[major, minor, patch].join(".")}${suffix}`,
-);
+const release = constantFrom("1.9.0", "1.10.0", "1.10.1", "1.10.12");
+const prerelease = array(constantFrom("dev", "alpha", "rc", "0", "2", "10"), { minLength: 1, maxLength: 3 }).map((parts) => `-${parts.join(".")}`);
+const version = tuple(release, option(prerelease, { nil: "" })).map(([core, suffix]) => `${core}${suffix}`);
 
 const releaseOf = (name: string) => ({
   tag_name: `v${name}`,

@@ -9,124 +9,17 @@ import { generateSelfSigned } from '../../src/main/peer-tls'
 import { ForgejoProvider } from '../../src/main/forge/forgejo'
 import { ForgeHost, needsReview } from '../../src/main/forge/forge-host'
 import {
-  parseBotComment, parseFileDiff, parsePullDetail, parsePullFileList, parsePullList, parseForgeInfo, parsePullCommits,
-  rollupChecks, splitUnifiedDiff, truncatePatch, unquotePath, type StatusCheck,
+  parseFileDiff, parsePullDetail, parsePullFileList, parsePullList, parseForgeInfo, parsePullCommits,
 } from '../../src/main/peer-protocol'
+import { DIFF, JEV_BODY } from './fixtures/forge'
 import { startDaemon, loadForgeConfigs, type RunningDaemon } from '../../src/headless/daemon'
 import { DEFAULT_CONFIG } from '../../src/headless/config'
 import { createLogger } from '../../src/headless/log'
 import { controlRequest } from '../../src/headless/control'
 import { PeerConnection } from '../../src/main/peer-client'
 
-// ── Fixtures ────────────────────────────────────────────────────────────
-
-const DIFF = [
-  'diff --git a/src/app.ts b/src/app.ts',
-  'index 1111111..2222222 100644',
-  '--- a/src/app.ts',
-  '+++ b/src/app.ts',
-  '@@ -1,3 +1,4 @@',
-  ' import x from "x"',
-  '-const a = 1',
-  '+const a = 2',
-  '+const b = 3',
-  ' export default a',
-  'diff --git a/old name.md b/new name.md',
-  'similarity index 90%',
-  'rename from old name.md',
-  'rename to new name.md',
-  'index 3333333..4444444 100644',
-  '--- a/old name.md',
-  '+++ b/new name.md',
-  '@@ -1 +1 @@',
-  '--- a heading rule',
-  '+--- a better rule',
-  'diff --git a/logo.png b/logo.png',
-  'new file mode 100644',
-  'index 0000000..5555555',
-  'Binary files /dev/null and b/logo.png differ',
-  'diff --git a/gone.txt b/gone.txt',
-  'deleted file mode 100644',
-  'index 6666666..0000000',
-  '--- a/gone.txt',
-  '+++ /dev/null',
-  '@@ -1,2 +0,0 @@',
-  '-bye',
-  '-now',
-  'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"',
-  'new file mode 100644',
-  'index 0000000..7777777',
-  '--- /dev/null',
-  '+++ "b/caf\\303\\251.txt"',
-  '@@ -0,0 +1 @@',
-  '+bonjour',
-  '\\ No newline at end of file',
-  '',
-].join('\n')
-
-const JEV_BODY = [
-  '<!-- jev-base-review -->',
-  '## JEV first pass',
-  '',
-  'JEV leans changes required 61% · merge 39%',
-  'This status is advisory and never blocks a merge; the belt contexts do.',
-  '',
-  '### Review focus',
-  '',
-  '- Inspect `src/app.ts` first. JEV selected it at 72%.',
-  '- correctness risk: moderate 40%; non-ideal probability 52%',
-  '',
-  '| Check | JEV choice | Choice probability |',
-  '|---|---|---:|',
-].join('\n')
-
-describe('forge protocol helpers', () => {
-  it('splits a git diff per file: modified, renamed (spaces), binary, deleted, quoted unicode', () => {
-    const s = splitUnifiedDiff(DIFF)
-    expect(s.map((x) => [x.path, x.status, x.binary, x.add, x.del])).toEqual([
-      ['src/app.ts', 'modified', false, 2, 1],
-      ['new name.md', 'renamed', false, 1, 1],
-      ['logo.png', 'added', true, 0, 0],
-      ['gone.txt', 'deleted', false, 0, 2],
-      ['café.txt', 'added', false, 1, 0],
-    ])
-    expect(s[1].previous).toBe('old name.md')
-    // a deleted line that starts with "--" is content, not a header
-    expect(s[1].patch).toContain('--- a heading rule')
-    expect(s[0].patch.startsWith('diff --git a/src/app.ts')).toBe(true)
-  })
-
-  it('unquotes git C-style paths and leaves plain ones alone', () => {
-    expect(unquotePath('"a/caf\\303\\251.txt"')).toBe('a/café.txt')
-    expect(unquotePath('"tab\\there"')).toBe('tab\there')
-    expect(unquotePath('plain/path.ts')).toBe('plain/path.ts')
-  })
-
-  it('rolls up belt checks without bot contexts', () => {
-    const st = (context: string, state: StatusCheck['state']): StatusCheck => ({ context, state, description: '' })
-    const bots = new Set(['jev/base-review'])
-    expect(rollupChecks([st('build', 'success'), st('jev/base-review', 'warning')], bots)).toBe('success')
-    expect(rollupChecks([st('build', 'success'), st('test', 'pending')], bots)).toBe('pending')
-    expect(rollupChecks([st('build', 'failure'), st('test', 'pending')], bots)).toBe('failure')
-    expect(rollupChecks([st('jev/base-review', 'success')], bots)).toBe('none')
-    expect(rollupChecks([st('lint', 'skipped'), st('build', 'success')], bots)).toBe('success')
-  })
-
-  it('lifts headline and review focus out of the JEV comment', () => {
-    expect(parseBotComment(JEV_BODY)).toEqual({
-      headline: 'JEV leans changes required 61% · merge 39%',
-      focus: ['Inspect `src/app.ts` first. JEV selected it at 72%.', 'correctness risk: moderate 40%; non-ideal probability 52%'],
-    })
-    expect(parseBotComment('just text')).toEqual({ headline: undefined, focus: [] })
-  })
-
-  it('truncates at a line boundary', () => {
-    const r = truncatePatch('aaaa\nbbbb\ncccc', 11)
-    expect(r).toEqual({ patch: 'aaaa\nbbbb', truncated: true })
-    expect(truncatePatch('short', 100)).toEqual({ patch: 'short', truncated: false })
-  })
-
-  it('needsReview: drafts never, requested always, otherwise "not reviewed at this head"', () => {
+describe('needsReview', () => {
+  it('drafts never, requested always, otherwise "not reviewed at this head"', () => {
     const pull = { state: 'open' as const, draft: false, headSha: 'bbb', requestedReviewers: [] as string[] }
     const rev = (commitId: string, state = 'APPROVED') => ({ user: 'joe', state, submittedAt: '', commitId, body: '', stale: false })
     expect(needsReview(pull, [], 'joe')).toBe(true)
@@ -135,13 +28,6 @@ describe('forge protocol helpers', () => {
     expect(needsReview({ ...pull, draft: true }, [], 'joe')).toBe(false)
     expect(needsReview({ ...pull, requestedReviewers: ['joe'] }, [rev('bbb')], 'joe')).toBe(true)
     expect(needsReview(pull, [{ ...rev('bbb'), user: 'jev-reviewer' }], 'joe')).toBe(true)
-  })
-
-  it('guards reject the wrong shape', () => {
-    expect(parsePullList({ pulls: [{ forge: 'x' }], errors: [] })).toBeNull()
-    expect(parsePullList({ pulls: [], errors: [] })).toEqual({ pulls: [], errors: [] })
-    expect(parseFileDiff({ path: 'a', headSha: 'b', patch: '', truncated: 'no', binary: false, lines: 0 })).toBeNull()
-    expect(parsePullCommits('nope')).toBeNull()
   })
 })
 
