@@ -40,6 +40,7 @@ export const factsOf = (over: Partial<ChangeFacts> = {}): ChangeFacts => ({
 
 interface HandDriven {
   player: ReplayPlayer
+  desk: { isFree: boolean }
   pass: (milliseconds: number) => void
   rest: () => void
 }
@@ -50,13 +51,16 @@ export function handDriven(load: PlayerEngine['load']): HandDriven {
   let now = 0
   let frames: ((now: number) => void)[] = []
   let rests: (() => void)[] = []
+  const desk = { isFree: true }
   const player = createReplayPlayer({
     load,
     nextFrame: (draw) => { frames.push(draw) },
     later: (run) => { rests.push(run) },
+    isFree: () => desk.isFree,
   })
   return {
     player,
+    desk,
     pass: (milliseconds) => {
       for (const end = now + milliseconds; now < end; now += FRAME) {
         const due = frames

@@ -42,6 +42,13 @@ export const joinCasts = (casts: Cast[]): Cast => ({
   cards: Object.fromEntries(casts.flatMap(({ cards }) => Object.entries(cards))),
 });
 
+export function briefOf(commits: CommitFacts[]): Cast {
+  const [first] = commits;
+  if (!first || commits.length <= LONGEST_RUN) return castOf(commits, () => false);
+  const more = `more:${first.sha}`;
+  return { ids: [first.sha, more], cards: { [first.sha]: cardOf(first), [more]: { subject: "many more commits", author: "", sha: "" } } };
+}
+
 export function castOf(commits: CommitFacts[], isBusy: (sha: string) => boolean): Cast {
   const runs: CommitFacts[][] = [];
   for (const commit of commits) {

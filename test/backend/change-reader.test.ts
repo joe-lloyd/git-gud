@@ -90,6 +90,37 @@ it.each<Scenario>([
     told: { actor: null, captions: ['Rewrites the message of “three”', 'Changes what is in “three and four”'], branch: ['three and four', 'two', 'one'] },
   },
   {
+    name: 'an amend that only changes the author',
+    act: (shop) => { three(shop); shop.wait(); shop.run('commit', '-q', '--amend', '--no-edit', '--author=Alice <alice@example.com>') },
+    title: 'Amended “three”',
+    told: { actor: null, captions: ['Changes the author of “three” to Alice'], branch: ['three', 'two', 'one'] },
+  },
+  {
+    name: 'an empty branch that follows main',
+    act: (shop) => { shop.run('switch', '-q', 'main'); shop.commit('newer', { 'newer.ts': 'x\n' }); shop.wait(); shop.run('rebase', '-q', 'main', 'topic') },
+    title: 'Rebased topic',
+    told: { actor: null, captions: ['Moves topic up to main'], branch: [] },
+  },
+  {
+    name: 'work on a branch that got another name and is gone',
+    act: (shop) => {
+      shop.commit('early', { 'early.ts': 'x\n' })
+      shop.run('branch', '-m', 'renamed')
+      shop.commit('late', { 'late.ts': 'x\n' })
+      shop.run('reset', '-q', '--hard', 'HEAD~1')
+      shop.run('switch', '-q', 'main')
+      shop.run('branch', '-qD', 'renamed')
+    },
+    title: 'Reset renamed',
+    told: { actor: null, captions: ['Takes “late” off renamed'], branch: ['early'] },
+  },
+  {
+    name: 'a message full of separators',
+    act: (shop) => { shop.commit('odd \u{1E}--output=x\u{1F}y\n\nbody\u{1E}\u{1D}tail', { 'odd.ts': '\u{1E}\u{1D}\u{1F}\n' }) },
+    title: 'Committed “odd \u{1E}--output=x\u{1F}y”',
+    told: { actor: null, captions: ['Adds odd.ts', 'Commits it with a message'], branch: ['odd \u{1E}--output=x\u{1F}y'] },
+  },
+  {
     name: 'a reset',
     act: (shop) => { three(shop); shop.wait(); shop.run('reset', '-q', '--hard', 'HEAD~2') },
     title: 'Reset topic',
@@ -153,6 +184,30 @@ it('lists what happened newest first, also within one second', async () => {
 
   const changes = await readChanges(shop.git, 5)
   expect(changes.map(({ title }) => title)).toEqual(['Rebased topic', 'Committed “three”', 'Committed “two”', 'Committed “one”', 'Started topic'])
+})
+
+it('keeps the order of quick resets, on each branch', async () => {
+  const shop = onTopic()
+  const [one, two, last] = three(shop)
+  shop.run('branch', 'other')
+  shop.wait()
+  for (const sha of [one, two, one]) shop.run('reset', '-q', '--hard', String(sha))
+  shop.run('switch', '-q', 'other')
+  shop.run('reset', '-q', '--hard', String(one))
+
+  const changes = await readChanges(shop.git, 4)
+  expect(changes.map(({ branch, before, after }) => [branch, before, after])).toEqual([['other', last, one], ['topic', two, one], ['topic', one, two], ['topic', last, one]])
+})
+
+const failingOn = (word: string, { git }: Workshop) => (args: string[]): Promise<string> =>
+  args.includes(word) ? Promise.reject(new Error('no answer')) : git(args)
+
+it('tells nothing rather than half a story when git fails', async () => {
+  const shop = onTopic()
+  three(shop)
+  const [change] = await readChanges(shop.git, 1)
+  await expect(readChangeFacts(failingOn('-p', shop), String(change?.id))).rejects.toThrow('no answer')
+  await expect(readChanges(failingOn('-g', shop), 1)).rejects.toThrow('no answer')
 })
 
 it('knows nothing about a change that is not in the log', async () => {

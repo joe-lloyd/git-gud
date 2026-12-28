@@ -114,10 +114,11 @@ export default function App() {
   const [searchMatches, setSearchMatches] = useState<Set<string> | null>(null)
   const [activeDiff, setActiveDiff]       = useState<{ path: string; staged?: boolean; sha?: string } | null>(null)
   const [activeConflictFile, setActiveConflictFile] = useState<string | null>(null)
+  const [pullPrompt, setPullPrompt] = useState<{ kind: 'dirty' | 'diverged'; error: string } | null>(null)
   const changes = useChanges({
     mainPath: repo.loading ? null : repo.mainPath,
     revision: repo.commits,
-    view: activeDiff || activeConflictFile || modal ? 'busy' : 'free',
+    view: activeDiff || activeConflictFile || modal || pullPrompt ? 'busy' : 'free',
   })
 
   // ── Multi-select commits — shift-click range, ⌘/ctrl-click toggle ──────────
@@ -409,7 +410,6 @@ export default function App() {
   //   dirty (auto-fix OFF) → confirm "stash, pull, pop" and retry with --autostash
   //   conflict       → hand over to the conflict panel
   //   not-ff/auth/unknown → show the error
-  const [pullPrompt, setPullPrompt] = useState<{ kind: 'dirty' | 'diverged'; error: string } | null>(null)
   const popLatestStash = useCallback(async () => {
     const r = await window.gitApi.stashPop(0)
     if (r.success) { repo.toast.success('Stash popped', 'Your changes are back in the working tree.'); repo.methods.refresh() }

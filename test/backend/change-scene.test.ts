@@ -66,6 +66,15 @@ it('moves a rebased branch as one stiff piece: out, up and back', () => {
   expect(stepsOf([...path.slice(0, 1), ...path.slice(-1)])).toEqual([[0, -ROW_HEIGHT]])
 })
 
+const inOrder = (order: string): CommitFacts[] => order.split('').map((name) => commit(name))
+
+it('leaves no old wire behind when many commits change places at once', () => {
+  const [before, after] = [inOrder('0123456'), inOrder('6425310')]
+  const frame = frameAt(replayOf(factsOf({ ...rebased, before, after })), { index: 0, progress: 1 })
+  const lengths = frame.wires.filter(({ opacity }) => opacity > 0).map(({ path }) => stepsOf(endsOf(path)))
+  expect(lengths.flat().filter(([x, y]) => Math.hypot(x, y) > ROW_HEIGHT)).toEqual([])
+})
+
 it('marks a cut commit in red, strikes it out, and lets it leave', () => {
   const replay = replayOf(factsOf({ ...rebased, after: [again(top), bottom] }))
   const rowAt = (progress: number) => frameAt(replay, { index: 0, progress }).rows.find(({ id }) => id === 'middle')

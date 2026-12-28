@@ -153,7 +153,7 @@ export function wiresOf(shot: Shot, nodes: Map<string, NodeFrame>): Drawing {
     const [child, parent] = [nodes.get(link.child), nodes.get(link.parent)];
     if (!child || !parent) return EMPTY;
     const joint = { link, child, parent };
-    const isWhole = shot.step.hot.includes(link.child) && shot.step.hot.includes(link.parent);
+    const isWhole = shot.step.motion !== "move" && shot.step.hot.includes(link.child) && shot.step.hot.includes(link.parent);
     if (isWhole || (before.has(key) && after.has(key))) {
       const path = draw(route(child, parent, link.shape));
       return { ...EMPTY, wires: [{ path, lane: child.lane, opacity: Math.min(child.opacity, parent.opacity), isAbove: child.isLifted }] };

@@ -15,6 +15,7 @@ export interface Beat {
 export interface Teller {
   play: (beat: Beat) => void;
   stage: () => Stage;
+  ground: string;
   replay: () => Replay;
 }
 
@@ -27,6 +28,7 @@ export function tellerOf(scenery: Scenery, start: Stage): Teller {
       steps.push({ motion, caption, detail, hot, target, words, view: viewOf(scenery, current), length: lengthOf(motion, hot.length) });
     },
     stage: () => current,
+    ground: scenery.upstream.ids[0] ?? scenery.context[0]?.id ?? "",
     replay: () => ({ start: viewOf(scenery, start), steps }),
   };
 }
@@ -42,6 +44,8 @@ export function firstStage({ summary, context, upstream, other }: ChangeFacts, b
     cards: joinCasts([...shown, branch]).cards,
   };
 }
+
+export const placeOf = ({ upstream }: ChangeFacts): string => (upstream.name === "" ? "newer commits" : upstream.name);
 
 export const quote = (text: string): string => `“${text}”`;
 

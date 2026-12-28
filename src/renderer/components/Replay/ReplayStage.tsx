@@ -19,9 +19,13 @@ export const ReplayStage = ({ player }: { player: ReplayPlayer }) => {
 
   useEffect(() => {
     if (!isOpen) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') player.close() }
-    addEventListener('keydown', onKey)
-    return () => { removeEventListener('keydown', onKey) }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopImmediatePropagation()
+      player.close()
+    }
+    addEventListener('keydown', onKey, { capture: true })
+    return () => { removeEventListener('keydown', onKey, { capture: true }) }
   }, [isOpen, player])
 
   if (!replay || !change) return null

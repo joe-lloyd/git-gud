@@ -16,6 +16,7 @@ export interface PlayerEngine {
   load: (id: string) => Promise<ChangeFacts | null>
   nextFrame: (draw: (now: number) => void) => void
   later: (run: () => void, delay: number) => void
+  isFree: () => boolean
 }
 
 export interface ReplayPlayer extends Pick<Store<PlayerState>, 'state' | 'subscribe'> {
@@ -61,7 +62,7 @@ const transportOf = ({ state, update }: Pick<Store<PlayerState>, 'state' | 'upda
   },
 })
 
-export function createReplayPlayer({ load, nextFrame, later }: PlayerEngine): ReplayPlayer {
+export function createReplayPlayer({ load, nextFrame, later, isFree }: PlayerEngine): ReplayPlayer {
   const { state, subscribe, update } = createStore(IDLE)
   let session = 0
 
@@ -90,8 +91,9 @@ export function createReplayPlayer({ load, nextFrame, later }: PlayerEngine): Re
 
   const play = () => {
     session += 1
+    const own = session
     update({ isPlaying: true })
-    nextFrame((now) => { run(session, now) })
+    nextFrame((now) => { run(own, now) })
   }
 
   const open = async (changes: ChangeSummary[], mode: PlayMode) => {
@@ -101,8 +103,9 @@ export function createReplayPlayer({ load, nextFrame, later }: PlayerEngine): Re
     if (!change) return
     const facts = await load(change.id)
     if (own !== session) return
-    if (!facts) {
-      if (queue.length > 0) await open(queue, mode)
+    const isWelcome = mode === 'review' || isFree()
+    if (!facts || !isWelcome) {
+      if (isWelcome && queue.length > 0) await open(queue, mode)
       else close()
       return
     }

@@ -19,6 +19,8 @@ const Page = ({ revision }: { revision: number }) => {
 
 const replay = () => screen.queryByRole('region', { name: /^Replay/ })
 
+const drawn = () => [...document.querySelectorAll<HTMLElement>('.replay-row')].filter(({ style }) => style.opacity !== '0').length
+
 beforeEach(() => {
   localStorage.clear()
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -36,8 +38,25 @@ it('opens a change from the log, shows its end, and closes on Escape', async () 
   expect(replay()?.textContent).toContain('Commits it with a message')
   expect(screen.getByRole('complementary', { name: 'What changed' }).textContent).toContain('short')
 
+  const closeDiff = vi.fn<() => void>()
+  addEventListener('keydown', closeDiff)
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(replay()).toBeNull()
+  expect(closeDiff).not.toHaveBeenCalled()
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(closeDiff).toHaveBeenCalledTimes(1)
+  removeEventListener('keydown', closeDiff)
+})
+
+it('still shows before and after without motion', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  render(<Page revision={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: /Claude committed/ }))
+  await screen.findByRole('button', { name: 'Changes dates.ts' })
+  fireEvent.click(screen.getByRole('button', { name: 'Before' }))
+  expect(drawn()).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'After' }))
+  expect(drawn()).toBe(2)
 })
 
 it('marks a new change but does not cover the commit form while you type in it', async () => {

@@ -1,12 +1,13 @@
 import { splitUnifiedDiff, type DiffSlice } from "../forge";
+import { formatOf, recordsOf } from "./records";
 import type { CommitFacts, DiffLine, FileChange, FileStatus } from "./types";
 
-const FIELD = "\u{1F}";
-const RECORD = "\u{1E}";
-const HEAD_END = "\u{1D}";
 const MAX_LINES_PER_FILE = 40;
+const MAX_LINES_PER_MESSAGE = 60;
+const LONGEST_SUBJECT = 300;
+const FIELDS = ["%H", "%P", "%an", "%at", "%s", "%b"];
 
-export const COMMIT_FORMAT = `%x1e${["%H", "%P", "%an", "%at", "%s", "%b"].join("%x1f")}%x1d`;
+export const COMMIT_FORMAT = formatOf(FIELDS);
 
 const STATUS: Record<DiffSlice["status"], FileStatus> = { added: "added", copied: "added", deleted: "removed", modified: "changed", renamed: "renamed" };
 
@@ -24,17 +25,13 @@ function parseFile({ path, status, patch }: DiffSlice): FileChange {
 }
 
 export function parseCommits(raw: string): CommitFacts[] {
-  return raw.split(RECORD).slice(1).map((record) => {
-    const [head = "", patch = ""] = record.split(HEAD_END, 2);
-    const [sha = "", parents = "", author = "", authoredAt = "", subject = "", body = ""] = head.split(FIELD);
-    return {
-      sha,
-      parents: parents.split(" ").filter(Boolean),
-      author,
-      authoredAt: Number(authoredAt),
-      subject,
-      body: body.trim(),
-      files: splitUnifiedDiff(patch).map((slice) => parseFile(slice)),
-    };
-  });
+  return recordsOf(raw, FIELDS.length).map(([sha = "", parents = "", author = "", authoredAt = "", subject = "", body = "", patch = ""]) => ({
+    sha,
+    parents: parents.split(" ").filter(Boolean),
+    author,
+    authoredAt: Number(authoredAt),
+    subject: subject.slice(0, LONGEST_SUBJECT),
+    body: body.trim().split("\n").slice(0, MAX_LINES_PER_MESSAGE).join("\n"),
+    files: splitUnifiedDiff(patch).map((slice) => parseFile(slice)),
+  }));
 }

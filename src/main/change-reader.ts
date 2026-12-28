@@ -34,12 +34,18 @@ const OWN_LINE = ["--topo-order", "--first-parent"];
 const COUNTED = ["log", ...OWN_LINE, "--no-merges", "--format=", "--numstat", "-n", String(MOST_COMMITS)];
 const WITH_PATCH = ["-p", "-U1", "--no-merges", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
 
-const quietly =
+const trimmed =
   (git: Git): Git =>
   async (args) => {
+    const output = await git(args);
+    return output.trim();
+  };
+
+const orNothing =
+  (read: Git): Git =>
+  async (args) => {
     try {
-      const output = await git(args);
-      return output.trim();
+      return await read(args);
     } catch {
       return "";
     }
@@ -50,7 +56,7 @@ async function movesIn(read: Git): Promise<RefMove[]> {
 }
 
 export async function readChanges(git: Git, limit: number): Promise<ChangeSummary[]> {
-  const moves = await movesIn(quietly(git));
+  const moves = await movesIn(trimmed(git));
   return changesIn(moves).slice(0, limit);
 }
 
@@ -76,10 +82,10 @@ async function commitsWithFiles(read: Git, range: string): Promise<CommitFacts[]
   return listed.map((commit) => ({ ...commit, files: files.get(commit.sha) ?? [] }));
 }
 
-async function trunksAt(read: Git, { branch, at, after }: ChangeSummary, moves: RefMove[]): Promise<Trunk[]> {
+async function trunksAt(attempt: Git, { branch, at, after }: ChangeSummary, moves: RefMove[]): Promise<Trunk[]> {
   const refs = TRUNKS.flatMap((name) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`]).filter((ref) => ref !== `refs/heads/${branch}`);
   const known = refs.map((ref) => ({ name: ref.replace(/^refs\/(heads|remotes)\//, ""), sha: tipBefore(moves, ref, at) })).filter(({ sha }) => sha !== "");
-  return Promise.all(known.map(async (trunk) => ({ ...trunk, fork: await read(["merge-base", trunk.sha, after]) })));
+  return Promise.all(known.map(async (trunk) => ({ ...trunk, fork: await attempt(["merge-base", trunk.sha, after]) })));
 }
 
 function closestTrunk(trunks: Trunk[], context: CommitFacts[]): Trunk {
@@ -127,17 +133,18 @@ async function baseOf(read: Git, { kind, before, after }: ChangeSummary): Promis
 }
 
 export async function readChangeFacts(git: Git, id: string): Promise<ChangeFacts | null> {
-  const read = quietly(git);
+  const read = trimmed(git);
+  const attempt = orNothing(read);
   const moves = await movesIn(read);
   const summary = changesIn(moves).find((change) => change.id === id);
   if (!summary) return null;
-  const base = await baseOf(read, summary);
+  const base = await baseOf(attempt, summary);
   const onto = ontoOf(summary, base);
   const upstream = onto === "" ? [] : await commitsWithFiles(read, rangeOf(base, onto));
   const [before, after, trunks] = await Promise.all([
     summary.before === null ? [] : commitsWithFiles(read, rangeOf(base, summary.before)),
     commitsWithFiles(read, rangeOf(upstream.length > 0 ? onto : base, summary.after)),
-    trunksAt(read, summary, moves),
+    trunksAt(attempt, summary, moves),
   ]);
   const [context, name, other] = await Promise.all([
     base === "" ? [] : listCommits(read, base, CONTEXT),

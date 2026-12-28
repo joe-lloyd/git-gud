@@ -1,4 +1,4 @@
-import { count, detailOf, firstStage, messageFile, quote, removed, settled, tellerOf } from "./teller";
+import { count, detailOf, firstStage, messageFile, placeOf, quote, removed, settled, tellerOf } from "./teller";
 import type { ChangeFacts, CommitFacts, DiffLine, FileChange, Replay } from "./types";
 import { type Scenery, cardOf, castOf, sceneryOf } from "./view";
 
@@ -84,6 +84,14 @@ function manyReplay(facts: ChangeFacts, scenery: Scenery): Replay {
   }
   const caption = `Brings in ${count(after.length, "commit")}`;
   teller.play({ motion: "add", caption, hot: cast.ids, detail: detailOf(first, first.files), change: { branch: cast.ids, tip: cast.ids[0] ?? "", cards: cast.cards } });
+  return teller.replay();
+}
+
+export function catchUpReplay(facts: ChangeFacts): Replay {
+  const teller = tellerOf(sceneryOf(facts), firstStage(facts, nothing));
+  const { branch } = facts.summary;
+  const detail = { title: branch, card: "", files: [] };
+  teller.play({ motion: "mark", caption: `Moves ${branch} up to ${placeOf(facts)}`, hot: [teller.ground], detail, change: { tip: teller.ground } });
   return teller.replay();
 }
 

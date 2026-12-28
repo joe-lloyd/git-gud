@@ -433,7 +433,7 @@ const gitApi = {
     ipcRenderer.invoke('patch:save', content, defaultName),
 
   getReflog: (limit?: number): Promise<CommitNode[]> => ipcRenderer.invoke('git:reflog', limit),
-  getChanges: (limit: number): Promise<ChangeSummary[]> => ipcRenderer.invoke('git:changes', limit),
+  getChanges: (limit: number): Promise<ChangeSummary[] | null> => ipcRenderer.invoke('git:changes', limit),
   getChangeFacts: (id: string): Promise<ChangeFacts | null> => ipcRenderer.invoke('git:change-facts', id),
   restoreFromReflog: (sha: string): Promise<Result> => ipcRenderer.invoke('git:reflog-restore', sha),
 

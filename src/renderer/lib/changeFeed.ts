@@ -14,41 +14,62 @@ interface FeedMemory {
   remember: (repo: string, note: string) => void
 }
 
+interface OwnCommand {
+  args: string[]
+  ts: number
+  durationMs: number
+}
+
 export interface ChangeFeed extends Pick<Store<FeedState>, 'state' | 'subscribe'> {
-  refresh: (repo: string | null, view: 'busy' | 'free') => Promise<void>
-  noteOwnWrite: (start: number, end: number) => void
+  refresh: (repo: string | null) => Promise<void>
+  noteOwnCommand: (command: OwnCommand) => void
   watch: (isWatching: boolean) => void
   play: (changes: ChangeSummary[]) => void
 }
 
 interface FeedEngine {
-  read: (limit: number) => Promise<ChangeSummary[]>
+  read: (limit: number) => Promise<ChangeSummary[] | null>
+  isFree: () => boolean
   player: ReplayPlayer
   memory: FeedMemory
   isWatching: boolean
 }
 
+const NOTHING = { repo: null, changes: [], unseen: [] }
 const SHOWN = 40
 const MOST_QUEUED = 3
 const CLOCK_SLACK = 1500
 const REMEMBERED_WRITES = 50
+const MOVES_A_BRANCH = new Set(['am', 'branch', 'checkout', 'cherry-pick', 'commit', 'merge', 'pull', 'rebase', 'reset', 'revert', 'switch'])
 const NOT_WORTH_INTERRUPTING = new Set<ChangeKind>(['start', 'update'])
 
 function createOwnWrites() {
   let writes: (readonly [number, number])[] = []
   return {
-    note: (start: number, end: number) => { writes = [...writes, [start, end] as const].slice(-REMEMBERED_WRITES) },
+    note: ({ args, ts, durationMs }: OwnCommand) => {
+      const isAboutFiles = args.includes('--')
+      if (!isAboutFiles && args.some((word) => MOVES_A_BRANCH.has(word))) writes = [...writes, [ts, ts + durationMs] as const].slice(-REMEMBERED_WRITES)
+    },
     includes: ({ at }: ChangeSummary): boolean =>
       writes.some(([start, end]) => at * 1000 >= start - CLOCK_SLACK && at * 1000 <= end + CLOCK_SLACK),
   }
 }
 
-const noteOf = ({ changes, unseen }: FeedState): string => [String(changes[0]?.at ?? 0), ...unseen].join('\n')
+function noteOf({ changes, unseen }: FeedState): string {
+  const seen = changes.map(({ id }) => id).filter((id) => !unseen.includes(id))
+  return [String(changes.at(-1)?.at ?? 0), ...seen].join('\n')
+}
 
 function unseenSince(note: string | null, changes: ChangeSummary[]): string[] {
   if (note === null) return []
-  const [newest, ...left] = note.split('\n')
-  return changes.filter(({ id, at }) => at > Number(newest) || left.includes(id)).map(({ id }) => id)
+  const [oldest, ...seen] = note.split('\n')
+  return changes.filter(({ id, at }) => at >= Number(oldest) && !seen.includes(id)).map(({ id }) => id)
+}
+
+function freshIn(before: FeedState, changes: ChangeSummary[]): ChangeSummary[] {
+  const known = new Set(before.changes.map(({ id }) => id))
+  const newest = before.changes[0]?.at ?? 0
+  return changes.filter(({ id, at }) => at >= newest && !known.has(id))
 }
 
 function playLive(player: ReplayPlayer, fresh: ChangeSummary[]) {
@@ -59,7 +80,7 @@ function playLive(player: ReplayPlayer, fresh: ChangeSummary[]) {
   void player.open(worth.toReversed(), 'live')
 }
 
-export function createChangeFeed({ read, player, memory, isWatching }: FeedEngine): ChangeFeed {
+export function createChangeFeed({ read, isFree, player, memory, isWatching }: FeedEngine): ChangeFeed {
   const { state, subscribe, update } = createStore<FeedState>({ repo: null, changes: [], unseen: [], isWatching })
   const ownWrites = createOwnWrites()
   let latest = 0
@@ -70,43 +91,47 @@ export function createChangeFeed({ read, player, memory, isWatching }: FeedEngin
     if (repo !== null && changes.length > 0) memory.remember(repo, noteOf(state()))
   }
 
-  const markSeen = (ids: string[]) => {
+  const recall = (repo: string | null): string | null => (repo === null ? null : memory.recall(repo))
+
+  const markSeen = (seen: string) => {
     const { unseen } = state()
-    const left = unseen.filter((id) => !ids.includes(id))
-    if (left.length < unseen.length) show({ unseen: left })
+    if (unseen.includes(seen)) show({ unseen: unseen.filter((id) => id !== seen) })
   }
 
   player.subscribe(() => {
-    const { change, replay, elapsed } = player.state()
-    if (change && replay && elapsed >= totalLength(replay.steps)) markSeen([change.id])
+    const { change, replay, elapsed, mode } = player.state()
+    if (change && replay && (mode === 'review' || elapsed >= totalLength(replay.steps))) markSeen(change.id)
   })
 
   return {
     state,
     subscribe,
-    refresh: async (repo, view) => {
+    refresh: async (repo) => {
       latest += 1
       const own = latest
+      if (state().repo !== repo) player.close()
       const changes = repo === null ? [] : await read(SHOWN)
       if (own !== latest) return
       const before = state()
-      if (before.repo !== repo) {
-        player.close()
-        show({ repo, changes, unseen: repo === null ? [] : unseenSince(memory.recall(repo), changes) })
+      if (changes === null) {
+        if (before.repo !== repo) show(NOTHING)
         return
       }
-      const known = new Set(before.changes.map(({ id }) => id))
-      const newest = before.changes[0]?.at ?? 0
-      const fresh = changes.filter((change) => change.at >= newest && !known.has(change.id) && !ownWrites.includes(change))
+      if (before.repo !== repo) {
+        show({ repo, changes, unseen: unseenSince(recall(repo), changes) })
+        return
+      }
+      const fresh = freshIn(before, changes).filter((change) => !ownWrites.includes(change))
       const unseen = new Set([...fresh.map(({ id }) => id), ...before.unseen])
       show({ changes, unseen: changes.map(({ id }) => id).filter((id) => unseen.has(id)) })
-      if (view === 'free' && before.isWatching) playLive(player, fresh)
+      if (before.isWatching && isFree()) playLive(player, fresh)
     },
-    noteOwnWrite: ownWrites.note,
-    watch: (next) => { update({ isWatching: next }) },
-    play: (changes) => {
-      markSeen(changes.map(({ id }) => id))
-      void player.open(changes, 'review')
+    noteOwnCommand: ownWrites.note,
+    watch: (next) => {
+      update({ isWatching: next })
+      const { change, mode } = player.state()
+      if (!next && (change === null || mode === 'live')) player.close()
     },
+    play: (changes) => { void player.open(changes, 'review') },
   }
 }

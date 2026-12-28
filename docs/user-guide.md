@@ -151,12 +151,13 @@ lines and the message that changed.
   never starts while you read a diff, have a dialog open, write a commit
   message, or when you made the change in the app yourself. Click it to turn
   this off.
-- **Play new** plays everything you have not seen yet, marked with a dot.
+- **Play new** plays what you have not seen yet, marked with a dot, up to ten
+  changes at a time.
 - Drag the slider, use the step buttons, or click a step in the log to look at
   one moment. `Esc` closes the replay.
 
-The log comes from git's own reflogs, so it goes back as far as they do. Git
-does not record who ran a rebase or a reset, so those show no name.
+The log shows the last 40 changes, read from git's own reflogs. Git does not
+record who ran a rebase or a reset, so those show no name.
 
 ## Remotes and host sign-in
 

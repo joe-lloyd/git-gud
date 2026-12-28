@@ -1421,8 +1421,8 @@ app.whenReady().then(async () => {
   })
 
   ipcMain.handle('git:changes', async (_event, limit?: number) => {
-    if (!gitService) return []
-    try { return await gitService.getChanges(limit) } catch { return [] }
+    if (!gitService) return null
+    try { return await gitService.getChanges(limit) } catch { return null }
   })
 
   ipcMain.handle('git:change-facts', async (_event, id: string) => {

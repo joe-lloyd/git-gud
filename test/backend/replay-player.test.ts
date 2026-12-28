@@ -77,3 +77,21 @@ it('ignores a change that loads after you closed the replay', async () => {
   await opening
   expect(player.state().change).toBeNull()
 })
+
+it('does not start by itself when you got busy while it was loading', async () => {
+  const { player, desk } = handDriven(known)
+  const opening = player.open([first, second], 'live')
+  desk.isFree = false
+  await opening
+  expect(player.state().change).toBeNull()
+  await player.open([first], 'review')
+  expect(player.state().change?.id).toBe('one')
+})
+
+it('plays at one speed when you go to a step before the first frame', async () => {
+  const { player, pass } = handDriven(known)
+  await player.open([first], 'review')
+  player.goToStep(0)
+  pass(1000)
+  expect(player.state().elapsed).toBeLessThanOrEqual(1000)
+})
