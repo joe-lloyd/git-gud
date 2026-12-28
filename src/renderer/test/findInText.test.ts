@@ -20,6 +20,10 @@ describe('findInLines', () => {
     expect(findInLines(['aaaa'], 'aa')).toEqual([{ line: 0, start: 0, end: 2 }, { line: 0, start: 2, end: 4 }])
   })
 
+  it('keeps its place after a letter that grows when lowercased', () => {
+    expect(findInLines(['İ foo'], 'FOO')).toEqual([{ line: 0, start: 2, end: 5 }])
+  })
+
   it('treats the query literally, not as a regex', () => {
     expect(findInLines(['a.b axb'], 'a.b')).toEqual([{ line: 0, start: 0, end: 3 }])
     expect(findInLines(['x(y)'], '(y)')).toEqual([{ line: 0, start: 1, end: 4 }])
