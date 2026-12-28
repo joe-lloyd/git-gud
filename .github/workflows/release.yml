@@ -182,10 +182,8 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+      # Before the version is stamped, because app.json is part of the cache key.
+      - uses: ./.github/actions/android-build
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # Version + provenance stamp. `extra.build` is what the app shows in its
       # footer (tag + sha), and `version` is what its updater compares against
@@ -229,8 +227,7 @@ jobs:
           fi
           node ../../scripts/companion-android-signing.mjs android/app/build.gradle
       - name: Build APK
-        working-directory: apps/companion/android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: pnpm --dir apps/companion apk
       - name: Upload APK + QR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

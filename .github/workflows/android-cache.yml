@@ -1,0 +1,54 @@
+name: Android cache
+
+# A release builds the APK from a tag, and a tag can only restore caches that
+# main saved. This keeps one on main: it builds when the native dependencies
+# change, and otherwise only reads the cache, because GitHub deletes a cache
+# nobody read for seven days.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pnpm-lock.yaml'
+      - 'apps/companion/app.json'
+      - 'apps/companion/modules/**'
+      - '.github/actions/android-build/**'
+      - '.github/workflows/android-cache.yml'
+  schedule:
+    - cron: '17 4 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-cache
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    name: Keep the Android build warm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android-build
+        id: android
+        with:
+          save: 'true'
+      - uses: pnpm/action-setup@v6
+        if: steps.android.outputs.cache-hit != 'true'
+      - uses: actions/setup-node@v7
+        if: steps.android.outputs.cache-hit != 'true'
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Build the APK
+        if: steps.android.outputs.cache-hit != 'true'
+        env:
+          CI: 1
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --dir apps/companion exec expo prebuild --platform android --no-install --clean
+          pnpm --dir apps/companion apk
