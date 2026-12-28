@@ -190,7 +190,7 @@
   "test/backend/git-service.test.ts TS6133": 1,
   "test/backend/headless-config.test.ts TS6133": 1,
   "test/backend/headless-daemon.test.ts TS2532": 2,
-  "test/backend/parse-raw-log.test.ts TS2532": 7,
+  "test/backend/parse-raw-log.test.ts TS2532": 6,
   "test/backend/peer-protocol.test.ts TS2345": 2,
   "test/backend/peer-push.test.ts TS2532": 2,
   "test/backend/peer-relay.test.ts TS2379": 1,
@@ -221,7 +221,7 @@
   "test/frontend/ShaChip.test.tsx TS6133": 1,
   "test/frontend/WorkingTree.amend.test.tsx TS6133": 1,
   "test/frontend/WorkingTree.counts.test.tsx TS6133": 1,
-  "test/frontend/conflict-diff.test.ts TS2532": 7,
+  "test/frontend/conflict-diff.test.ts TS2532": 6,
   "test/frontend/useGitRepo.test.ts TS2532": 1,
   "test/frontend/useGitRepo.test.ts TS2717": 2
 }

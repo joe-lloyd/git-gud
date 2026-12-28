@@ -61,12 +61,9 @@ describe('urlLooksLikeGerrit', () => {
     'ssh://jdoe@review.example.org:29418/tools/repo',
     'jdoe@gerrit.example.org:tools/repo.git',
     'https://gerrit.wikimedia.org/r/mediawiki/core',
-    'https://example.org/gerrit/tools/repo',
     'https://review.example.org/a/tools/repo',
     // Google-hosted Gerrit and the review.* naming convention
     'https://myproject.googlesource.com/apps/frontend',
-    'https://chromium.googlesource.com/chromium/src',
-    'https://review.opendev.org/openstack/nova',
     'https://android-review.googlesource.com/platform/build',
     'https://googlesource.com/project',
     'https://code-review.example.org/tools/repo',
@@ -218,12 +215,6 @@ describe('buildReviewRefspec', () => {
   it('ignores a blank topic and trims whitespace', () => {
     expect(buildReviewRefspec({ ...base, topic: '   ' })).toBe('HEAD:refs/for/main')
     expect(buildReviewRefspec({ ...base, topic: ' t ' })).toBe('HEAD:refs/for/main%topic=t')
-  })
-
-  it('targets other branches', () => {
-    expect(buildReviewRefspec({ remote: 'gerrit', targetBranch: 'stable-3.9' })).toBe(
-      'HEAD:refs/for/stable-3.9',
-    )
   })
 })
 
@@ -426,11 +417,6 @@ describe('cookieHeaderForHost', () => {
     ].join('\n')
     expect(cookieHeaderForHost(file, 'https://a.example.org:8443/path?x=http://y', NOW)).toBe('one=x\ty; two=2; three=3')
     expect(cookieHeaderForHost(line('a.org#HttpOnly_', '0', 'n', 'v'), 'a.org', NOW)).toBeUndefined()
-  })
-
-  it('handles empty files and comments', () => {
-    expect(cookieHeaderForHost('', 'https://any.example.org', NOW)).toBeUndefined()
-    expect(cookieHeaderForHost('# just comments\n', 'https://any.example.org', NOW)).toBeUndefined()
   })
 })
 

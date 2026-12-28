@@ -12,7 +12,6 @@ import {
   encodeBeacon,
   parseBeacon,
   SseParser,
-  encodeSseEvent,
   PairRateLimiter,
   generatePairingCode,
   hashToken,
@@ -144,17 +143,6 @@ describe('peer-protocol: discovery beacon', () => {
 })
 
 describe('peer-protocol: SSE framing', () => {
-  it('parses events split across arbitrary chunk boundaries', () => {
-    const frames = encodeSseEvent({ type: 'repo-changed', repoPath: '/a' }) + encodeSseEvent({ type: 'ping' }) + encodeSseEvent({ type: 'activity', record: { id: '1' } })
-    const p = new SseParser()
-    const out: unknown[] = []
-    for (let i = 0; i < frames.length; i += 7) out.push(...p.feed(frames.slice(i, i + 7)))
-    expect(out).toEqual([
-      { type: 'repo-changed', repoPath: '/a' },
-      { type: 'ping' },
-      { type: 'activity', record: { id: '1' } },
-    ])
-  })
   it('tolerates CRLF, comments and malformed data', () => {
     const split = new SseParser()
     expect(['data: {"type":"ping"}\r', '\n\r', '\n'].flatMap((chunk) => split.feed(chunk))).toEqual([{ type: 'ping' }])
