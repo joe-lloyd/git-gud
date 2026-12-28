@@ -175,7 +175,6 @@
   "src/renderer/lib/conflictDiff.ts TS2532": 10,
   "src/renderer/lib/conflictDiff.ts TS2538": 2,
   "src/renderer/lib/conflictState.ts TS2532": 1,
-  "src/renderer/lib/findInText.ts TS2532": 1,
   "src/renderer/lib/github.ts TS4111": 1,
   "src/renderer/lib/highlight.ts TS2322": 1,
   "src/renderer/lib/selection.ts TS2532": 1,
