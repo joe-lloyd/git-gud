@@ -1,0 +1,72 @@
+name: Mac app
+
+# Builds both Mac apps on one kind of machine and uploads them to the release.
+# release.yml calls this with another kind when GitHub has none of the first.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      machine:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ inputs.machine }}
+    runs-on: ${{ inputs.machine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build app bundles
+        run: pnpm build
+
+      # The Mac app is packaged first and uploaded after. macOS's malware
+      # scanner can hold a new disk image open ("hdiutil: Resource busy"), so
+      # packaging may need another try, and a try that failed halfway must not
+      # leave files on the release.
+      - name: Package
+        run: |
+          for attempt in 1 2 3 4 5; do
+            pnpm exec electron-builder --publish never && exit 0
+            echo "::warning::packaging attempt $attempt failed"
+            rm -rf dist
+            sleep 15
+          done
+          exit 1
+
+      # Same names electron-builder publishes under: latest-mac.yml, which the
+      # updater reads, lists them with hyphens.
+      - name: Collect release files
+        run: |
+          set -euo pipefail
+          mkdir upload
+          for f in dist/*.dmg dist/*.zip; do name="$(basename "$f")"; mv "$f" "upload/${name// /-}"; done
+          cp dist/latest-mac.yml upload/
+          sed -n 's/^  - url: //p' upload/latest-mac.yml | while read -r f; do test -s "upload/$f"; done
+          test "$(ls upload | wc -l)" -eq 5
+          ls -l upload
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # The release is created by the Linux and Windows jobs; wait for it.
+          for i in $(seq 1 30); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 20; done
+          gh release upload "$TAG" upload/* --clobber

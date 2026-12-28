@@ -10,14 +10,19 @@ on:
   push:
     tags:
       - 'v*'
-  # Re-run only the companion APK + release-notes tidy for an existing release
-  # (the desktop installers are not rebuilt — re-publishing them would 422 on
-  # the existing blockmaps). Builds from the dispatched ref (normally main).
+  # Finish an existing release: rebuild the companion APK from the dispatched ref
+  # (normally main), or with `mac` only the Mac app from the tag itself. Then
+  # tidy and publish. The Windows and Linux installers are not rebuilt, because
+  # re-publishing them would 422 on the existing blockmaps.
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to attach the APK to (e.g. v1.14.0)'
+        description: 'Existing release tag (e.g. v1.14.0)'
         required: true
+      mac:
+        description: 'Build the Mac app (instead of the APK)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write  # needed for electron-builder to create the GitHub Release
@@ -37,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -62,51 +67,38 @@ jobs:
       # with `pnpm build:icon` when the SVG changes (it needs the Electron
       # binary, which --ignore-scripts intentionally skips in CI).
 
-      # The Mac app is packaged first and uploaded after. macOS's malware
-      # scanner can hold a new disk image open ("hdiutil: Resource busy"), so
-      # packaging may need another try, and a try that failed halfway must not
-      # leave files on the release.
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          for attempt in 1 2 3 4 5; do
-            pnpm exec electron-builder --publish never && exit 0
-            echo "::warning::packaging attempt $attempt failed"
-            rm -rf dist
-            sleep 15
-          done
-          exit 1
-
-      # Same names electron-builder publishes under: latest-mac.yml, which the
-      # updater reads, lists them with hyphens.
-      - name: Collect release files (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          mkdir upload
-          for f in dist/*.dmg dist/*.zip; do name="$(basename "$f")"; mv "$f" "upload/${name// /-}"; done
-          cp dist/latest-mac.yml upload/
-          sed -n 's/^  - url: //p' upload/latest-mac.yml | while read -r f; do test -s "upload/$f"; done
-          test "$(ls upload | wc -l)" -eq 5
-          ls -l upload
-
-      - name: Publish (macOS)
-        if: runner.os == 'macOS'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          # The release is created by the Linux and Windows jobs; wait for it.
-          for i in $(seq 1 30); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 20; done
-          gh release upload "$GITHUB_REF_NAME" upload/* --clobber
-
-      - name: Package + publish (Linux, Windows)
-        if: runner.os != 'macOS'
+      - name: Package + publish
         env:
           # electron-builder reads this to attach artifacts to the GitHub
           # Release. Auto-provided in CI, no secret config needed.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm release
+
+  # GitHub often has no free Mac of one kind and gives up after 15 minutes, so
+  # the next kind is tried. Each of them can build both Mac apps.
+  mac:
+    name: Mac app
+    if: github.event_name == 'push' || inputs.mac
+    uses: ./.github/workflows/mac.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      machine: macos-26-intel
+  mac_second:
+    name: Mac app, second try
+    needs: mac
+    if: ${{ !cancelled() && contains(fromJSON('["failure","cancelled"]'), needs.mac.result) }}
+    uses: ./.github/workflows/mac.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      machine: macos-15-intel
+  mac_third:
+    name: Mac app, third try
+    needs: mac_second
+    if: ${{ !cancelled() && contains(fromJSON('["failure","cancelled"]'), needs.mac_second.result) }}
+    uses: ./.github/workflows/mac.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      machine: macos-15
 
   # Runs after all three platform builds have published to the *draft*
   # release. Removes blockmaps no
@@ -170,6 +162,7 @@ jobs:
   # other — but anyone could sign an APK with it, so treat it as a test build).
   companion-android:
     name: Build companion (Android APK)
+    if: github.event_name == 'push' || !inputs.mac
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -243,10 +236,14 @@ jobs:
 
   tidy-release:
     name: Tidy release assets
-    needs: [build, headless, companion-android]
+    needs: [build, headless, companion-android, mac, mac_second, mac_third]
     # The APK build is the slowest and most fragile job; still write the notes
     # if it fails (the companion row is only added when the asset exists).
-    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.build.result) && contains(fromJSON('["success","skipped"]'), needs.headless.result) }}
+    if: >-
+      ${{ !cancelled()
+      && contains(fromJSON('["success","skipped"]'), needs.build.result)
+      && contains(fromJSON('["success","skipped"]'), needs.headless.result)
+      && (contains(fromJSON('["success","skipped"]'), needs.mac.result) || needs.mac_second.result == 'success' || needs.mac_third.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -241,6 +241,8 @@ itself). To ship an update:
 2. The script bumps `version` in `package.json` on a `release/vX.Y.Z` branch, opens and merges a `release vX.Y.Z` pull request, then tags the merged commit and pushes the tag. `main` only accepts pull requests, so the bump cannot be pushed to it directly. The script needs an authenticated `gh`.
 3. For a dev build, run `pnpm release:dev` on a feature branch. It commits the bump to that branch and pushes the branch and a prerelease tag.
 4. GitHub Actions (`.github/workflows/release.yml`) builds macOS / Linux / Windows installers, the headless daemon + relay (`gitgud-headless-<v>.js`, `gitgud-relay-<v>.js`, with `.sha256`), and the Android companion APK, and publishes everything to the matching GitHub Release. The release notes get a **QR code of the APK's download URL** — scan it with your phone to sideload the companion app straight from the release.
+
+The release stays a hidden draft until every installer is there. If GitHub had no free Mac, run **Release** by hand (Actions → Release → Run workflow) with the tag and **Build the Mac app** ticked. It builds only the Mac app, from the tag, and then publishes.
 5. Running apps see the new version within ~5 seconds of launch, download in background, and the new binary swaps in on next quit. `gitgud-headless update` does the same for the daemon.
 
 The APK builds from caches that `.github/workflows/android-cache.yml` keeps on
