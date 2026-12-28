@@ -28,6 +28,10 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/dafny
+          key: dafny-${{ runner.os }}-${{ hashFiles('scripts/prove.mjs') }}
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm check
 

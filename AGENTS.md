@@ -2,7 +2,9 @@
 
 ## Checks
 
-`pnpm check` runs the type check, the lint and the tests. New code has to pass it. Findings in old code are recorded in `lint/type-baseline.json`, `oxlint-suppressions.json` and `lint/fallow-baselines/`. Never add to those files to get new code through. When you fix old findings, prune the record with the command in the README.
+`pnpm check` runs the type check, the lint, the tests and the proofs. New code has to pass it. Findings in old code are recorded in `lint/type-baseline.json`, `oxlint-suppressions.json` and `lint/fallow-baselines/`. Never add to those files to get new code through. When you fix old findings, prune the record with the command in the README.
+
+Never weaken a `//@` contract to get a proof through. If the code is right and the proof fails, add a lemma to the `.dfy` file.
 
 ## Pull requests
 

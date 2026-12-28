@@ -15,3 +15,9 @@ allowBuilds: {}
 # Don't pick up releases younger than 3 days — supply-chain damping.
 minimumReleaseAge: 4320
 minimumReleaseAgeStrict: true
+
+# Two LemmaScript commands the proofs do not use. The first sends code to an AI
+# service, and brings 140 packages with it.
+overrides:
+  'lemmascript>lemmascript-claimcheck': '-'
+  'lemmascript>lemmascript-guard': '-'
