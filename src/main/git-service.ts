@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "fs";
 import { access, readFile } from "fs/promises";
 import { tmpdir } from "os";
 import { isAbsolute, join } from "path";
+import { planRebase, type RebaseRefusal, type RebaseStep } from "./rebase-plan";
 import {
   buildReviewRefspec,
   classifyReviewPushError,
@@ -388,8 +389,24 @@ export interface CommitOpts {
 
 /** One row of the interactive rebase dialog. */
 export type RebaseCommitInfo = { sha: string; shortSha: string; message: string };
-export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
-export type RebaseStep = { sha: string; action: RebaseAction; message?: string };
+
+const REBASE_REFUSALS: Record<RebaseRefusal, string> = {
+  empty: "Nothing to rebase.",
+  stale: "The branch has changed since this list was opened. Open the interactive rebase again to see its current commits.",
+  "squashes-oldest": "The oldest commit can't be squashed: there's no earlier commit in the list to fold it into.",
+};
+
+const SEQUENCE_EDITOR = `
+const { copyFileSync, readFileSync } = require("fs");
+const { dirname, join } = require("path");
+const todo = process.argv[2];
+const tip = readFileSync(join(dirname(todo), "orig-head"), "utf8").trim();
+if (tip !== process.env.GITGUD_REBASE_TIP) {
+  console.error(process.env.GITGUD_REBASE_STALE);
+  process.exit(1);
+}
+copyFileSync(process.env.GITGUD_REBASE_TODO, todo);
+`;
 
 export class GitService {
   private git: SimpleGit;
@@ -2162,16 +2179,14 @@ export class GitService {
    * the conflict panel take over.
    */
   async interactiveRebase(steps: RebaseStep[]): Promise<{ success: boolean; error?: string; conflict?: boolean }> {
-    if (steps.length === 0) return { success: false, error: "Nothing to rebase." };
-    const oldestFirst = [...steps].reverse();
-    const firstKept = oldestFirst.find((s) => s.action !== "drop");
-    if (firstKept && (firstKept.action === "squash" || firstKept.action === "fixup")) {
-      return { success: false, error: "The oldest commit can't be squashed: there's no earlier commit in the list to fold it into." };
-    }
     const work = mkdtempSync(join(tmpdir(), "gitgud-rebase-"));
     try {
+      const listed = await this.git.raw(["rev-list", "--max-count", String(steps.length), "HEAD"]);
+      const branch = listed.split("\n").filter(Boolean);
+      const plan = planRebase(branch, steps);
+      if (plan.kind === "refuse") return { success: false, error: REBASE_REFUSALS[plan.reason] };
       const todo: string[] = [];
-      for (const [i, step] of oldestFirst.entries()) {
+      for (const [i, step] of plan.oldestFirst.entries()) {
         if (step.action === "reword") {
           const file = join(work, `message-${i}.txt`);
           writeFileSync(file, step.message ?? "");
@@ -2185,8 +2200,8 @@ export class GitService {
       // The sequence editor replaces git's todo with ours. It runs under this
       // process's own runtime, so it works the same on every platform.
       const editor = join(work, "sequence-editor.js");
-      writeFileSync(editor, "require('fs').copyFileSync(process.env.GITGUD_REBASE_TODO, process.argv[2])\n");
-      const oldest = oldestFirst[0]!.sha;
+      writeFileSync(editor, SEQUENCE_EDITOR);
+      const oldest = branch.at(-1)!;
       const isRoot = !(await this.git.raw(["rev-list", "--parents", "-n", "1", oldest])).trim().includes(" ");
       await this.git
         .env({
@@ -2194,6 +2209,8 @@ export class GitService {
           GIT_SEQUENCE_EDITOR: `"${process.execPath}" "${editor}"`,
           ELECTRON_RUN_AS_NODE: "1",
           GITGUD_REBASE_TODO: todoFile,
+          GITGUD_REBASE_TIP: branch[0],
+          GITGUD_REBASE_STALE: REBASE_REFUSALS.stale,
           GIT_EDITOR: "true",
         })
         .raw(["rebase", "-i", "--autostash", isRoot ? "--root" : `${oldest}^`]);
