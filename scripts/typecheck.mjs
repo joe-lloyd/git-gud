@@ -14,11 +14,16 @@ function diagnose(project) {
   const found = [];
   for (const line of run.stdout.split("\n")) {
     const match = DIAGNOSTIC.exec(line);
-    if (match) found.push({ key: `${project} ${match.groups.file} ${match.groups.code}`, text: line });
-    else if (line !== "") found.at(-1) ? (found.at(-1).text += `\n${line}`) : found.push({ key: `${project} - config`, text: line });
+    if (match) found.push({ key: `${match.groups.file} ${match.groups.code}`, place: line.slice(0, line.indexOf(": ")), text: line });
+    else if (line !== "" && found.length > 0) found.at(-1).text += `\n${line}`;
+    else if (line !== "") found.push({ key: `${project} setup`, place: line, text: line });
   }
-  if (run.status !== 0 && found.length === 0) found.push({ key: `${project} - crash`, text: run.stderr });
+  if (run.status !== 0 && found.length === 0) found.push({ key: `${project} crash`, place: project, text: run.stderr });
   return found;
+}
+
+function oncePerPlace(diagnostics) {
+  return [...new Map(diagnostics.map((diagnostic) => [`${diagnostic.key} ${diagnostic.place}`, diagnostic])).values()];
 }
 
 function countByKey(diagnostics) {
@@ -31,7 +36,7 @@ function sorted(counts) {
   return Object.fromEntries(Object.entries(counts).toSorted(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-const diagnostics = PROJECTS.flatMap(diagnose);
+const diagnostics = oncePerPlace(PROJECTS.flatMap(diagnose));
 const counts = countByKey(diagnostics);
 
 if (!existsSync(BASELINE)) {
