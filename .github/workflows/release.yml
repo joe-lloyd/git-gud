@@ -20,9 +20,10 @@ on:
         description: 'Existing release tag (e.g. v1.14.0)'
         required: true
       mac:
-        description: 'Build the Mac app (instead of the APK)'
-        type: boolean
-        default: false
+        description: 'Build the Mac app on this machine (instead of the APK)'
+        type: choice
+        default: 'no'
+        options: ['no', macos-15-intel, macos-26-intel, macos-15, macos-26]
 
 # Two runs for one release would replace each other's files.
 concurrency:
@@ -78,35 +79,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm release
 
-  # GitHub often has no free Mac of one kind and gives up after 15 minutes, so
-  # the next kind is tried. Each of them can build both Mac apps.
-  # GitHub counts that as a cancelled run, so these conditions need always().
+  # When GitHub has no free Mac it gives up after 15 minutes and skips every job
+  # that waits for this one, whatever their conditions say. The release then
+  # stays a draft, and a run by hand finishes it on another kind of Mac.
   mac:
     name: Mac app
-    if: github.event_name == 'push' || inputs.mac
+    if: github.event_name == 'push' || inputs.mac != 'no'
     uses: ./.github/workflows/mac.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
       ref: ${{ inputs.tag || github.sha }}
-      machine: macos-26-intel
-  mac_second:
-    name: Mac app, second try
-    needs: mac
-    if: ${{ always() && contains(fromJSON('["failure","cancelled"]'), needs.mac.result) }}
-    uses: ./.github/workflows/mac.yml
-    with:
-      tag: ${{ inputs.tag || github.ref_name }}
-      ref: ${{ inputs.tag || github.sha }}
-      machine: macos-15-intel
-  mac_third:
-    name: Mac app, third try
-    needs: mac_second
-    if: ${{ always() && contains(fromJSON('["failure","cancelled"]'), needs.mac_second.result) }}
-    uses: ./.github/workflows/mac.yml
-    with:
-      tag: ${{ inputs.tag || github.ref_name }}
-      ref: ${{ inputs.tag || github.sha }}
-      machine: macos-15
+      machine: ${{ inputs.mac || 'macos-15-intel' }}
 
   # Runs after all three platform builds have published to the *draft*
   # release. Removes blockmaps no
@@ -170,7 +153,7 @@ jobs:
   # other — but anyone could sign an APK with it, so treat it as a test build).
   companion-android:
     name: Build companion (Android APK)
-    if: github.event_name == 'push' || !inputs.mac
+    if: github.event_name == 'push' || inputs.mac == 'no'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -244,14 +227,14 @@ jobs:
 
   tidy-release:
     name: Tidy release assets
-    needs: [build, headless, companion-android, mac, mac_second, mac_third]
+    needs: [build, headless, companion-android, mac]
     # The APK build is the slowest and most fragile job; still write the notes
     # if it fails (the companion row is only added when the asset exists).
     if: >-
-      ${{ always()
+      ${{ !cancelled()
       && contains(fromJSON('["success","skipped"]'), needs.build.result)
       && contains(fromJSON('["success","skipped"]'), needs.headless.result)
-      && (contains(fromJSON('["success","skipped"]'), needs.mac.result) || needs.mac_second.result == 'success' || needs.mac_third.result == 'success') }}
+      && contains(fromJSON('["success","skipped"]'), needs.mac.result) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

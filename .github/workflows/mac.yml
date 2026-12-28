@@ -1,7 +1,7 @@
 name: Mac app
 
 # Builds both Mac apps on one kind of machine and uploads them to the release.
-# release.yml calls this with another kind when GitHub has none of the first.
+# All of them can build both, so a run by hand can pick one that is free.
 on:
   workflow_call:
     inputs:
