@@ -25,6 +25,7 @@ import {
   type RpcResponse,
   type PairReciprocal,
 } from "./peer-protocol";
+import { judgeRequest, type PeerVerdict } from "./peer-access";
 import type { PairedDevice } from "./peer-store";
 import type { ForgeRpcHandler } from "./forge/forge-host";
 
@@ -83,6 +84,27 @@ export function companionSafeArgs(method: string, args: unknown[]): unknown[] {
   if (method === "push") return [false];
   if (method === "fetch") return [];
   return args;
+}
+
+function refusalFor(method: string, verdict: PeerVerdict): { error: string; code: RpcErrorCode } | null {
+  switch (verdict) {
+    case "not-remote": {
+      return { error: refusalMessage(method, false), code: "forbidden-method" };
+    }
+    case "host-read-only": {
+      return { error: refusalMessage(method, true, "host"), code: "read-only" };
+    }
+    case "device-read-only": {
+      return { error: refusalMessage(method, true, "device"), code: "read-only" };
+    }
+    case "blocked": {
+      return { error: `"${method}" is disabled by policy on this host.`, code: "forbidden-method" };
+    }
+    case "run":
+    case "run-restricted": {
+      return null;
+    }
+  }
 }
 
 export class PeerServer {
@@ -339,19 +361,16 @@ export class PeerServer {
       }
     }
 
-    const access = methodAccess(method);
-    if (access === "denied") {
-      return reply({ id, ok: false, error: refusalMessage(method, false), code: "forbidden-method" }, 403);
-    }
-    // Read-only devices may still run explicitly scoped writes (fetch/pull for
-    // the companion's tap-to-approve). The host-wide switch always wins.
-    const scoped = device.readOnly && !this.host.readOnly() && (device.scopes ?? []).includes(method);
-    if (access === "write" && (this.host.readOnly() || (device.readOnly && !scoped))) {
-      return reply({ id, ok: false, error: refusalMessage(method, true, device.readOnly && !this.host.readOnly() ? "device" : "host"), code: "read-only" }, 403);
-    }
-    if (access === "write" && this.host.denyMethods?.().has(method)) {
-      return reply({ id, ok: false, error: `"${method}" is disabled by policy on this host.`, code: "forbidden-method" }, 403);
-    }
+    const verdict = judgeRequest({
+      method,
+      access: methodAccess(method),
+      isHostReadOnly: this.host.readOnly(),
+      isDeviceReadOnly: device.readOnly === true,
+      granted: device.scopes ?? [],
+      blocked: [...(this.host.denyMethods?.() ?? [])],
+    });
+    const refusal = refusalFor(method, verdict);
+    if (refusal) return reply({ id, ok: false, ...refusal }, 403);
 
     const repoPath = typeof body.repoPath === "string" ? body.repoPath : "";
     const svc = repoPath ? await this.host.resolveRepo(repoPath) : null;
@@ -367,7 +386,7 @@ export class PeerServer {
     if (method === "commitStreaming") args = [args[0], () => {}];
     // Scoped writes from a read-only device (the phone) only ever move refs
     // forward, whatever the client sent: pull is --ff-only, push is never forced.
-    if (scoped) args = companionSafeArgs(method, args);
+    if (verdict === "run-restricted") args = companionSafeArgs(method, args);
 
     try {
       const result = await withTimeout(

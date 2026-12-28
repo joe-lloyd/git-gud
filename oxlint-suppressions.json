@@ -2892,7 +2892,7 @@
       "count": 3
     },
     "house/no-comments": {
-      "count": 57
+      "count": 55
     },
     "max-lines-per-function": {
       "count": 1
@@ -2919,7 +2919,7 @@
       "count": 5
     },
     "typescript/no-confusing-void-expression": {
-      "count": 35
+      "count": 33
     },
     "typescript/no-redundant-type-constituents": {
       "count": 1
@@ -2961,7 +2961,7 @@
       "count": 1
     },
     "unicorn-js/prefer-simple-condition-first": {
-      "count": 6
+      "count": 5
     },
     "unicorn-js/prefer-then-catch": {
       "count": 1
