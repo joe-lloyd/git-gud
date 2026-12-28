@@ -134,7 +134,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({ filePath, sta
   // the layout looks consistent with line-diff mode.
   type WdRun = { kind: 'ctx' | 'add' | 'rem'; text: string }
   type WdLine =
-    | { kind: 'header' | 'hunk'; text: string }
+    | { kind: 'header'; text: string }
+    | { kind: 'hunk'; text: string }
     | { kind: 'content'; runs: WdRun[]; rowKind: 'add' | 'rem' | 'mixed' | 'ctx' }
   const wordDiffLines: WdLine[] | null = useMemo(() => {
     if (!wordDiff) return null
@@ -339,7 +340,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({ filePath, sta
   const searchableLines = useMemo<string[]>(() => {
     if (inWordDiffView) return wordDiffLines!.map((l) => (l.kind === 'content' ? l.runs.map((r) => r.text).join('') : ''))
     return lines.map((l) => (isCodeLine(l) ? l.text.slice(1) : ''))
-  }, [lines, wordDiffLines, inWordDiffView]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lines, wordDiffLines, inWordDiffView])
   const findMatches = useMemo(() => (findOpen ? findInLines(searchableLines, findQuery) : []), [searchableLines, findQuery, findOpen])
   const findRanges = useMemo(() => matchesByLine(findMatches), [findMatches])
   const activeMatch = findMatches[cycle(findActive, findMatches.length)] ?? null

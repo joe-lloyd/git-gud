@@ -2,9 +2,16 @@ packages:
   - 'packages/*'
   - 'apps/*'
 
-allowBuilds:
-  electron: true
-  esbuild: true
+# Flatten node_modules so electron-builder finds transitive runtime deps
+# (e.g. fs-extra under electron-updater). pnpm's default isolated layout
+# breaks packaging for some Electron tooling. It lives here because pnpm 11
+# and newer read only registry and auth keys from .npmrc.
+nodeLinker: hoisted
+
+# Dependencies never run install scripts.
+dangerouslyAllowAllBuilds: false
+allowBuilds: {}
 
 # Don't pick up releases younger than 3 days — supply-chain damping.
 minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true

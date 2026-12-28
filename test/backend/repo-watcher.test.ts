@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import simpleGit, { SimpleGit } from 'simple-git'
+import simpleGit, { type SimpleGit } from 'simple-git'
 import { GitService } from '../../src/main/git-service'
 import { createRepoWatcher } from '../../src/main/peer-host-core'
 

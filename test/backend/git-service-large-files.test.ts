@@ -4,7 +4,7 @@ import {
   SOURCE_MAX_BYTES,
   UNTRACKED_PREVIEW_MAX_BYTES,
 } from '../../src/main/git-service'
-import simpleGit, { SimpleGit } from 'simple-git'
+import simpleGit, { type SimpleGit } from 'simple-git'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'

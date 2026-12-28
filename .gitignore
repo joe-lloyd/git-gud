@@ -3,3 +3,7 @@ out
 dist
 .vite
 .env
+*.tsbuildinfo
+.fallow/
+reports/
+.stryker-tmp/

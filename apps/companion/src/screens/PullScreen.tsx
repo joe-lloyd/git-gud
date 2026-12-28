@@ -39,7 +39,8 @@ export const PullScreen: React.FC<NativeStackScreenProps<RootStack, 'Pull'>> = (
 
   useEffect(() => {
     if (tab === 'commits' && commits === null && client && m) client.forgeListCommits(m, ref).then(setCommits).catch(() => setCommits([]))
-  }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- commits load once, when the tab is first opened
+  }, [tab])
 
   if (!m) return <Screen><Empty>Machine not found.</Empty></Screen>
   if (!d) return <Screen>{error ? <Card><Text style={{ color: theme.red }}>{error}</Text><View style={{ height: 8 }} /><Button label="Retry" onPress={load} /></Card> : <Loading label="Loading pull request…" />}</Screen>

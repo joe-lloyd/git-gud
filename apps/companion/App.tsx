@@ -33,7 +33,8 @@ const navTheme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: them
 
 const Root: React.FC = () => {
   const { client, machines } = useAppState()
-  useEffect(() => { if (client && machines.length) registerPush(client, machines).catch(() => {}) }, [client, machines.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- register again when a machine is added or removed, not on every status change
+  useEffect(() => { if (client && machines.length) registerPush(client, machines).catch(() => {}) }, [client, machines.length])
   useEffect(() => {
     setupNotificationActions()
     if (!client) return

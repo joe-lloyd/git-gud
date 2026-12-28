@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { GitService, GitActivity } from '../../src/main/git-service'
-import simpleGit, { SimpleGit } from 'simple-git'
+import { GitService, type GitActivity } from '../../src/main/git-service'
+import simpleGit, { type SimpleGit } from 'simple-git'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'

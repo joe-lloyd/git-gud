@@ -1,5 +1,6 @@
 import * as https from "https";
 import * as tls from "tls";
+import type { ClientRequest } from "node:http";
 import { EventEmitter } from "events";
 import {
   RESULT_SHAPED_METHODS,
@@ -59,8 +60,10 @@ const BACKOFF_MAX_MS = 30_000;
 
 type HttpResult = { status: number; body: string; certPem: string; fingerprint: string };
 
+type PinOptions = Pick<tls.ConnectionOptions, "ca" | "checkServerIdentity" | "rejectUnauthorized">;
+
 // Pin options: the pinned cert is the sole CA and its fingerprint must match.
-function pinOptions(certPem: string): Pick<https.RequestOptions, "ca" | "checkServerIdentity" | "rejectUnauthorized"> {
+function pinOptions(certPem: string): PinOptions {
   const expected = certFingerprint(certPem);
   return {
     ca: certPem,
@@ -76,19 +79,20 @@ const TOFU_OPTIONS: Pick<https.RequestOptions, "rejectUnauthorized"> = { rejectU
 
 // Through a relay: raw spliced socket → our own TLS handshake with the pin,
 // handed to http as an already-connected socket.
-async function relayTlsSocket(route: RelayRoute, tlsOpts: Pick<https.RequestOptions, "ca" | "checkServerIdentity" | "rejectUnauthorized">): Promise<tls.TLSSocket> {
+async function relayTlsSocket(route: RelayRoute, tlsOpts: PinOptions): Promise<tls.TLSSocket> {
   const raw = await relayDial(route.url, route.peerId, route.fingerprint);
   // Strip undefined keys: tls.connect rejects `checkServerIdentity: undefined`.
   const clean = Object.fromEntries(Object.entries(tlsOpts).filter(([, v]) => v !== undefined)) as typeof tlsOpts;
+  const options: tls.ConnectionOptions = { socket: raw, servername: "gitgud-peer", minVersion: "TLSv1.2", checkServerIdentity: () => undefined, ...clean };
   return new Promise((resolve, reject) => {
-    const sock = tls.connect({ socket: raw, servername: "gitgud-peer", minVersion: "TLSv1.2", checkServerIdentity: () => undefined, ...clean });
+    const sock = tls.connect(options);
     sock.once("secureConnect", () => resolve(sock));
     sock.once("error", (e) => { raw.destroy(); reject(e); });
   });
 }
 
 async function request(
-  opts: https.RequestOptions & { body?: string; timeoutMs: number; relay?: RelayRoute },
+  opts: Omit<https.RequestOptions, keyof PinOptions> & PinOptions & { body?: string; timeoutMs: number; relay?: RelayRoute },
 ): Promise<HttpResult> {
   const { relay, ...restOpts } = opts;
   const relaySock = relay ? await relayTlsSocket(relay, { ca: restOpts.ca, checkServerIdentity: restOpts.checkServerIdentity, rejectUnauthorized: restOpts.rejectUnauthorized }) : null;
@@ -145,7 +149,7 @@ export class PeerConnection extends EventEmitter {
   via: "direct" | "relay" = "direct";
   private directFailedOnce = false;
 
-  private stream: https.ClientRequest | null = null;
+  private stream: ClientRequest | null = null;
   private retryTimer: NodeJS.Timeout | null = null;
   private backoff = BACKOFF_MIN_MS;
   private subscriptions: string[] = [];
@@ -340,7 +344,7 @@ export class PeerConnection extends EventEmitter {
     const route = useRelay ? this.relayRoute() : undefined;
     if (!route) { this.openStreamWith(null); return; }
     // Via relay: dial first (async), then run the same request over it.
-    const marker = {} as https.ClientRequest; // placeholder so closeStream() can cancel the dial
+    const marker = {} as ClientRequest; // placeholder so closeStream() can cancel the dial
     this.stream = marker;
     relayTlsSocket(route, pinOptions(this.endpoint.certPem)).then(
       (sock) => { if (this.stream !== marker) { sock.destroy(); return; } this.stream = null; this.openStreamWith(sock); },
@@ -410,7 +414,7 @@ export class PeerConnection extends EventEmitter {
   private closeStream(): void {
     const s = this.stream;
     this.stream = null;
-    if (s && typeof (s as https.ClientRequest).destroy === "function") { try { s.destroy(); } catch { /* ignore */ } }
+    if (s && typeof (s as ClientRequest).destroy === "function") { try { s.destroy(); } catch { /* ignore */ } }
   }
 
   private streamFailed(reason: string): void {

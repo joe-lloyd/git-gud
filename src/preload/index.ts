@@ -180,6 +180,9 @@ export type PullErrorKind = 'dirty' | 'diverged' | 'untracked' | 'conflict' | 'a
 export type PullResult =
   | { success: true }
   | { success: false; error: string; kind?: PullErrorKind }
+export type FastForwardResult =
+  | { success: true }
+  | { success: false; error: string; kind?: PullErrorKind | 'no-remote-branch' | 'checked-out' }
 
 // Outcome of an operation run through the main-process auto-fix runner. When
 // git refused because of the working tree (dirty / untracked in the way) and
@@ -335,7 +338,7 @@ const gitApi = {
     ipcRenderer.invoke('git:pull', opts),
   // Fast-forward a branch that is NOT checked out from its remote, without
   // touching the working tree (git fetch <remote> <branch>:<branch>).
-  fastForwardBranch: (branchName: string): Promise<PullResult> =>
+  fastForwardBranch: (branchName: string): Promise<FastForwardResult> =>
     ipcRenderer.invoke('git:fast-forward-branch', branchName),
   push: (force?: boolean): Promise<Result> => ipcRenderer.invoke('git:push', force),
 

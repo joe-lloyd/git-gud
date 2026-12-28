@@ -128,8 +128,11 @@ mapped to their `…-review.googlesource.com` API host automatically.
 pnpm install --ignore-scripts
 pnpm dev          # start Electron dev mode
 pnpm build        # build for production
-pnpm typecheck    # tsc --noEmit
-pnpm test         # vitest
+pnpm check        # types, lint and tests: what a pull request must pass
+pnpm typecheck    # tsrs, compared with lint/type-baseline.json
+pnpm lint         # oxlint, then fallow
+pnpm test         # vitest, once
+pnpm mutate       # mutation testing with Stryker (heavy)
 pnpm test:repos   # build throwaway test repos under ~/Projects/MyProjects/git-gui-test-repos
 pnpm lab          # build conflict/auto-fix scenario repos under …/git-gui-test-repos/conflict-lab (pnpm lab -- --list)
 pnpm build:icon   # rebuild app icon from resources/icon.svg
@@ -171,9 +174,9 @@ the originals; the generated directories are gitignored.
 ## Testing
 
 ```bash
-pnpm test --run        # run the whole suite once (CI mode)
-pnpm test              # watch mode
-pnpm test --run test/backend/git-service-bulk.test.ts   # a single file
+pnpm test                                         # run the whole suite once
+pnpm vitest                                       # watch mode
+pnpm test test/backend/git-service-bulk.test.ts   # a single file
 ```
 
 Two tiers:
@@ -181,7 +184,26 @@ Two tiers:
 - **Integration** (`test/backend/`): spin up throwaway git repos in a temp dir and exercise `GitService` — commits, bulk squash/drop/cherry-pick/revert, worktree add/remove, streaming commit capture, range stat. These run the real `git` binary, so they're slower; the vitest `testTimeout` is raised to 20s for them.
 - **Unit** (`src/renderer/test/`, `test/frontend/`): pure helpers — ref grouping/collapse, contiguous-range selection, worktree-path derivation — plus a guard test that fails if any renderer code reintroduces native `window.confirm`/`alert` (use the in-app `ConfirmModal` instead).
 
-> CI follow-up: wire `pnpm test --run` into a GitHub Actions workflow on PRs. Not yet configured.
+Vitest runs them as two projects: `node` for everything without a page, and
+`page` (jsdom) for `test/frontend/`.
+
+## Checks
+
+`.github/workflows/check.yml` runs `pnpm check` on every pull request, and
+packages and starts the app on Linux.
+
+The lint and type rules are stricter than the code that was here before them.
+What they found then is recorded, so only new findings fail:
+
+| Tool | Record | After you fix old findings |
+| --- | --- | --- |
+| tsrs | `lint/type-baseline.json` | `pnpm typecheck --prune` |
+| oxlint | `oxlint-suppressions.json` | `pnpm exec oxlint --prune-suppressions` |
+| fallow | `lint/fallow-baselines/` | the same fallow command with `--save-baseline` |
+
+`architecture.json` lists which folder under `src/` may import which. Lint rules
+that ask for newer JavaScript than Node 20 has are off, because the headless
+daemon supports Node 20.
 
 ## Building installers
 

@@ -4,7 +4,7 @@
  * Produces colored lanes with bezier curves connecting parents.
  */
 
-import type { CommitNode } from '../../preload/index'
+import type { CommitNode } from '../../../preload/index'
 
 export interface GraphNode {
   commit: CommitNode

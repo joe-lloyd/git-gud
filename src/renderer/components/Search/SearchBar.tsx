@@ -69,10 +69,12 @@ export const SearchBar: React.FC<SearchBarProps> = ({ commits, onFocus, onMatche
     onMatches(new Set(results.map((c) => c.sha)))
     setActive(0)
     if (results[0]) onFocus(results[0].sha)
-  }, [resultKey, searching]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resultKey stands for results, which is a new array on every render
+  }, [resultKey, searching])
 
   // Leaving clears the dimming; the focused commit stays selected.
-  useEffect(() => () => onMatches(null), []) // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- clear the dimming only when the bar closes
+  useEffect(() => () => onMatches(null), [])
 
   const go = (i: number) => {
     if (!results.length) return

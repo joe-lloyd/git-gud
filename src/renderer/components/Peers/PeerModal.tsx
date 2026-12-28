@@ -409,7 +409,8 @@ export const PeersSection: React.FC<{
   // whenever the code rotates so a stale QR is never shown.
   const [qr, setQr] = useState<{ payload: string; svg: string; error?: string } | null>(null)
   const toggleQr = () => { if (qr) setQr(null); else peers.actions.pairingQr().then(setQr) }
-  useEffect(() => { if (qr) peers.actions.pairingQr().then(setQr) }, [s?.server.pairingCode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the code rotates, and qr is written here
+  useEffect(() => { if (qr) peers.actions.pairingQr().then(setQr) }, [s?.server.pairingCode])
   useEffect(() => { if (s) { setName(s.self.name); setPort(String(s.server.port)) } }, [s?.self.name, s?.server.port])
   if (!s) return null
 

@@ -49,19 +49,19 @@ if [[ "$kind" != "dev" ]]; then
   fi
 fi
 
-# npm edits only the version field and preserves formatting; tagging is ours
+# pnpm edits only the version field and preserves formatting; tagging is ours
 # so the commit message and tag match the repo's "release vX.Y.Z" convention.
 if [[ "$kind" == "dev" ]]; then
   current="$(node -p "require('./package.json').version")"
   # Already on a dev version → bump its counter; otherwise start a new
   # -dev.0 on the next minor.
   if [[ "$current" == *-dev.* ]]; then
-    npm version prerelease --preid dev --no-git-tag-version >/dev/null
+    pnpm version prerelease --preid dev --no-git-tag-version >/dev/null
   else
-    npm version preminor --preid dev --no-git-tag-version >/dev/null
+    pnpm version preminor --preid dev --no-git-tag-version >/dev/null
   fi
 else
-  npm version "$kind" --no-git-tag-version >/dev/null
+  pnpm version "$kind" --no-git-tag-version >/dev/null
 fi
 version="$(node -p "require('./package.json').version")"
 

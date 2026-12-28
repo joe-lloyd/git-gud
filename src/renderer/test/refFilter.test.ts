@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { groupRefs, GERRIT_CHANGE_REF_PREFIX } from '../lib/refs'
 import {
   DEFAULT_REF_VISIBILITY,
-  RefVisibility,
+  type RefVisibility,
   filterRefGroups,
   normalizeRefVisibility,
   refsColumnHidden,

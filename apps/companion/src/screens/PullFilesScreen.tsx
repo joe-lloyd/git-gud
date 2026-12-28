@@ -44,7 +44,8 @@ export const PullFilesScreen: React.FC<NativeStackScreenProps<RootStack, 'PullFi
       setIndex(i)
       requestAnimationFrame(() => pager.current?.scrollToIndex({ index: i, animated: false }))
     } catch (e) { setError(String((e as Error).message)) }
-  }, [client, m, forge, repo, number, startPath]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ref and key are rebuilt every render from forge, repo and number
+  }, [client, m, forge, repo, number, startPath])
   useEffect(() => { loadList() }, [loadList])
 
   useEffect(() => {
@@ -65,7 +66,8 @@ export const PullFilesScreen: React.FC<NativeStackScreenProps<RootStack, 'PullFi
           else setSlots((s) => ({ ...s, [f.path]: { error: String((e as Error).message) } }))
         })
     }
-  }, [list, index, expanded, stale]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- slots is written here, so listing it would run the fetch again
+  }, [list, index, expanded, stale])
 
   const setSeen = async (f: PullFile, on: boolean) => {
     if (!list) return

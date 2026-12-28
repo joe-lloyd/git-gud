@@ -180,7 +180,7 @@ describe('peer server ⇄ client over loopback', () => {
     it('runs working-tree writes on the host (stage / discard / commitStreaming)', async () => {
       writeFileSync(join(repo, 'a.txt'), 'changed\n')
       await conn.rpc(repo, 'stage', [['a.txt']])
-      let st = await conn.rpc<{ staged: Array<{ path: string }> }>(repo, 'getStatus', [])
+      let st = await conn.rpc<{ staged: Array<{ path: string }>; unstaged: unknown[] }>(repo, 'getStatus', [])
       expect(st.staged.map((f) => f.path)).toEqual(['a.txt'])
       // commitStreaming's callback arg can't cross the wire — host substitutes a no-op
       const r = await conn.rpc<{ success: boolean }>(repo, 'commitStreaming', [{ subject: 'remote commit' }])
@@ -189,7 +189,7 @@ describe('peer server ⇄ client over loopback', () => {
       expect(log[0].message).toBe('remote commit')
       writeFileSync(join(repo, 'a.txt'), 'scratch\n')
       await conn.rpc(repo, 'discardChanges', [['a.txt'], { staged: false }])
-      st = await conn.rpc<{ unstaged: unknown[]; staged: unknown[] }>(repo, 'getStatus', [])
+      st = await conn.rpc(repo, 'getStatus', [])
       expect(st.unstaged).toHaveLength(0)
     })
 

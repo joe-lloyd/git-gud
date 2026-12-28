@@ -50,7 +50,8 @@ export const PatchPanel: React.FC<PatchPanelProps> = ({ status, onClose }) => {
     setSelected(new Set(files.map((f) => f.path)))
     setPatch('')
     setInfo(null)
-  }, [fileKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fileKey stands for files, which is a new array on every status poll
+  }, [fileKey])
 
   const toggle = (path: string) => {
     setSelected((prev) => {

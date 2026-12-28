@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   DEFAULT_REF_VISIBILITY,
-  RefKind,
-  RefVisibility,
+  type RefKind,
+  type RefVisibility,
   normalizeRefVisibility,
 } from '../lib/refFilter'
 

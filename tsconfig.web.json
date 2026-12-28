@@ -1,20 +1,12 @@
 {
-  "include": ["src/renderer/**/*", "packages/peer-protocol/src/**/*"],
+  "extends": "./tsconfig.base.json",
+  "include": ["src/renderer/**/*", "packages/peer-protocol/src/**/*", "test/frontend/**/*"],
   "compilerOptions": {
-    "composite": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "node",
+    "lib": ["es2023", "dom", "dom.iterable"],
     "jsx": "react-jsx",
-    "strict": true,
-    "skipLibCheck": true,
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
+    "types": ["vite/client"],
     "paths": {
-      "@renderer/*": ["./src/renderer/*"],
       "@gitgud/peer-protocol": ["./packages/peer-protocol/src/index.ts"]
     }
   }
 }
-

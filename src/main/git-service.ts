@@ -1,7 +1,7 @@
 import simpleGit, {
-  SimpleGit,
-  LogResult,
-  StatusResult,
+  type SimpleGit,
+  type LogResult,
+  type StatusResult,
 } from "simple-git";
 import { spawn } from "child_process";
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "fs";
@@ -23,7 +23,7 @@ import {
 
 // Strip ANSI/VT escape sequences so the captured log is readable plain text
 // and safe to paste into an LLM. Full terminal emulation is a non-goal.
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- ANSI sequences start with the escape character
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
 export type CommitStreamChunk = { stream: "stdout" | "stderr"; chunk: string };

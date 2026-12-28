@@ -54,7 +54,7 @@ let peerService: PeerService | null = null
 // Repos served to peers that aren't open as a tab here (lazy, allow-listed).
 
 // Strip ANSI/VT escapes from console + activity output (no terminal emulator).
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- ANSI sequences start with the escape character
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
 
 // Forward a git command record to the renderer, but only for the active repo so

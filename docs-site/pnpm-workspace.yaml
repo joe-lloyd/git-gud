@@ -5,9 +5,11 @@
 # never sees a docs dependency.
 packages: []
 
-# VitePress bundles with Vite, which needs esbuild's postinstall to fetch its
-# platform binary. Mirrors the root workspace's allowance.
+# Dependencies never run install scripts. esbuild's platform binary comes from
+# its optional dependencies, so its postinstall is not needed.
+dangerouslyAllowAllBuilds: false
 allowBuilds:
-  esbuild: true
-onlyBuiltDependencies:
-  - esbuild
+  esbuild: false
+
+minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true
