@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react'
 import type { CommitNode, FileChange, GerritChange } from '../../../preload/index'
-import { Icon, IconName } from '../Icons/Icon'
+import { Icon, type IconName } from '../Icons/Icon'
 import { ShaChip } from '../CopyButton/ShaChip'
 import { groupRefs } from '../../lib/refs'
 import { splitTrailers } from '../../lib/trailers'

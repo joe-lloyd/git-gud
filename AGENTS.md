@@ -1,5 +1,9 @@
 # Agent instructions
 
+## Checks
+
+`pnpm check` runs the type check, the lint and the tests. New code has to pass it. Findings in old code are recorded in `lint/type-baseline.json`, `oxlint-suppressions.json` and `lint/fallow-baselines/`. Never add to those files to get new code through. When you fix old findings, prune the record with the command in the README.
+
 ## Pull requests
 
 Every change reaches `main` through a pull request. A ruleset on `main` rejects direct pushes. CodeRabbit reviews every pull request that is not a draft.

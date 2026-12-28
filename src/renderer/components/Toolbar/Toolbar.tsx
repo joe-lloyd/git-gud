@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Icon } from '../Icons/Icon'
-import { RefKind, RefVisibility } from '../../lib/refFilter'
+import { type RefKind, type RefVisibility } from '../../lib/refFilter'
 import type { OtherRefNamespace } from '../../../preload/index'
 import './Toolbar.css'
 

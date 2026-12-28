@@ -14,7 +14,7 @@ import { Worktrees } from './components/Worktrees/Worktrees'
 import { BisectWizard } from './components/Bisect/BisectWizard'
 import { PatchPanel } from './components/Patch/PatchPanel'
 import { SearchBar } from './components/Search/SearchBar'
-import { ContextMenu, useContextMenu } from './components/ContextMenu/ContextMenu'
+import { ContextMenu, useContextMenu, type ContextMenuAction } from './components/ContextMenu/ContextMenu'
 import { Icon } from './components/Icons/Icon'
 import { DiffViewer } from './components/DiffViewer/DiffViewer'
 import { MultiSelectDetail } from './components/MultiSelectDetail/MultiSelectDetail'
@@ -37,7 +37,7 @@ import {
 } from './components/AppAux/AuxComponents'
 import { isRemoteRef, branchBaseName } from './lib/refs'
 import { useGitRepo } from './hooks/useGitRepo'
-import { useCommitActions, CommitActionModal } from './hooks/useCommitActions'
+import { useCommitActions, type CommitActionModal } from './hooks/useCommitActions'
 import { useGerrit } from './hooks/useGerrit'
 import { usePeers } from './hooks/usePeers'
 import { PeerModal } from './components/Peers/PeerModal'
@@ -1221,6 +1221,11 @@ export default function App() {
       }
       repo.methods.refresh()
     }
+    const bisectActions: ContextMenuAction[] = [
+      { separator: true, label: '', onClick: () => {} },
+      { label: 'Mark as Bisect Good', icon: 'check-circle', onClick: () => bisectMark(true) },
+      { label: 'Mark as Bisect Bad',  icon: 'x-circle', danger: true, onClick: () => bisectMark(false) },
+    ]
 
     openCtx(e, [
       { label: 'Checkout (detached HEAD)',       icon: 'commit',  onClick: () => actions.checkoutSha(sha) },
@@ -1274,11 +1279,7 @@ export default function App() {
 
       // Bisect marks only exist while a bisect session is running — outside
       // one, `git bisect good/bad` errors and the entries are just noise.
-      ...(inBisect ? [
-        { separator: true, label: '', onClick: () => {} },
-        { label: 'Mark as Bisect Good', icon: 'check-circle', onClick: () => bisectMark(true) },
-        { label: 'Mark as Bisect Bad',  icon: 'x-circle', danger: true, onClick: () => bisectMark(false) },
-      ] : []),
+      ...(inBisect ? bisectActions : []),
     ])
   }, [actions, repo, openCtx, opSelectedShas, selectedShas, openBulkCommitMenu, openSidePanel, remoteNames])
 
@@ -1442,7 +1443,6 @@ export default function App() {
           onOpenRepo={onOpenRepo}
           onRepoMenu={onRepoMenu}
           repoMachine={repoMachine}
-          onGoHome={repo.methods.handleGoHome}
           onBranchContextMenu={onBranchContextMenu}
           onStashContextMenu={onStashContextMenu}
           onTagContextMenu={onTagContextMenu}

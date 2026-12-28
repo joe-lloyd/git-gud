@@ -3,7 +3,7 @@
 // all. Pure (no React/DOM) so it can be unit-tested directly; the persisted
 // state lives in hooks/useRefVisibility.
 
-import { RefGroup } from "./refs";
+import { type RefGroup } from "./refs";
 
 export interface RefVisibility {
   /**

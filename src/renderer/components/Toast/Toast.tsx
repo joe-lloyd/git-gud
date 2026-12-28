@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useContext, createContext, useMemo } from 'react'
-import { Icon, IconName } from '../Icons/Icon'
+import { Icon, type IconName } from '../Icons/Icon'
 import './Toast.css'
 
 export type ToastType = 'error' | 'warning' | 'success' | 'info' | 'progress'

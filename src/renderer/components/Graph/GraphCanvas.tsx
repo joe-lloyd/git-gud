@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useCallback } from 'react'
-import { buildGraphLayout, GraphNode, getLaneColor } from './graphLayout'
+import { buildGraphLayout, type GraphNode, getLaneColor } from './graphLayout'
 import type { CommitNode } from '../../../preload/index'
 
 interface GraphCanvasProps {

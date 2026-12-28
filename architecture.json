@@ -1,0 +1,14 @@
+{
+  "source": "src",
+  "layers": {
+    "main": { "imports": [] },
+    "preload": { "imports": [], "packages": ["electron"] },
+    "renderer": {
+      "imports": ["preload"],
+      "packages": ["@gitgud/peer-protocol", "highlight.js", "react", "react-dom"],
+      "forbid": ["env"]
+    },
+    "headless": { "imports": ["main"] },
+    "relay": { "imports": ["main"] }
+  }
+}

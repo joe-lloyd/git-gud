@@ -1,14 +1,7 @@
 {
-  "include": ["electron.vite.config.*", "vite.headless.config.ts", "src/main/**/*", "src/preload/**/*", "src/headless/**/*", "src/relay/**/*", "packages/peer-protocol/src/**/*"],
+  "extends": "./tsconfig.base.json",
+  "include": ["*.config.mts", "src/main/**/*", "src/preload/**/*", "src/headless/**/*", "src/relay/**/*", "packages/peer-protocol/src/**/*", "scripts/**/*.ts", "test/backend/**/*", "test/companion/**/*"],
   "compilerOptions": {
-    "composite": true,
-    "lib": ["ES2022"],
-    "target": "ES2022",
-    "module": "CommonJS",
-    "moduleResolution": "node",
-    "strict": true,
-    "skipLibCheck": true,
-    "outDir": "out",
     "types": ["node"],
     "paths": { "@gitgud/peer-protocol": ["./packages/peer-protocol/src/index.ts"] }
   }

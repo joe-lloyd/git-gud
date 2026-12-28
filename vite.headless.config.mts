@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
-import { builtinModules } from 'module'
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
+import { builtinModules } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 // Bundles src/headless/main.ts → out/headless/main.js: one file, every npm
 // dependency inlined (simple-git and friends), Node built-ins external.
@@ -18,7 +18,7 @@ const noElectron = (): Plugin => ({
 
 export default defineConfig({
   plugins: [noElectron()],
-  resolve: { alias: { '@gitgud/peer-protocol': resolve(__dirname, 'packages/peer-protocol/src/index.ts') } },
+  resolve: { alias: { '@gitgud/peer-protocol': resolve(import.meta.dirname, 'packages/peer-protocol/src/index.ts') } },
   define: { __HEADLESS_VERSION__: JSON.stringify(pkg.version) },
   build: {
     ssr: 'src/headless/main.ts',
@@ -27,8 +27,8 @@ export default defineConfig({
     target: 'node20',
     minify: false,
     sourcemap: false,
-    rollupOptions: {
-      output: { format: 'cjs', entryFileNames: 'main.js', inlineDynamicImports: true },
+    rolldownOptions: {
+      output: { format: 'cjs', entryFileNames: 'main.js', codeSplitting: false },
       external: [...builtinModules, ...builtinModules.map((m) => `node:${m}`)],
     },
   },

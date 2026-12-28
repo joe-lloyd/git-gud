@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import type { BranchData, StashInfo, RemoteInfo, TagInfo, BranchInfo, WorktreeInfo, PeerStatus } from '../../../preload/index'
 import { REF_DRAG_MIME } from '../Graph/GraphView'
-import { Icon, IconName } from '../Icons/Icon'
+import { Icon, type IconName } from '../Icons/Icon'
 import './Sidebar.css'
 
 // Resizable sidebar sections — each section body has a drag-set height and its

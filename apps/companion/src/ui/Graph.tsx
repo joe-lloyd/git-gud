@@ -66,7 +66,8 @@ export const CommitDrawer: React.FC<{ row: LogRow | null; load: CommitDetailLoad
     load.files(row.sha).then((f) => alive && setFiles(f)).catch(() => alive && setFiles([]))
     load.message(row.sha).then((m) => alive && setMessage(m)).catch(() => alive && setMessage(row.message))
     return () => { alive = false }
-  }, [row?.sha]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload for another commit, not for a new row object of the same one
+  }, [row?.sha])
   if (!row) return null
   const full = message ?? row.message
   const [subject, ...bodyLines] = full.split('\n')

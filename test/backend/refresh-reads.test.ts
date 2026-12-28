@@ -3,8 +3,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import simpleGit, { SimpleGit } from 'simple-git'
-import { GitService, GitActivity } from '../../src/main/git-service'
+import simpleGit, { type SimpleGit } from 'simple-git'
+import { GitService, type GitActivity } from '../../src/main/git-service'
 
 // The reads behind every refresh. They run on each window focus, so what they
 // spawn is part of the contract along with what they return.

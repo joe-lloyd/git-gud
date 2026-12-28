@@ -9,13 +9,13 @@
  */
 
 import React, { useRef, useState, useCallback, useMemo, useEffect } from "react";
-import { buildGraphLayout, GraphNode } from "./graphLayout";
+import { buildGraphLayout, type GraphNode } from "./graphLayout";
 import GraphLayoutWorker from "./graphLayout.worker?worker";
 import type { CommitNode, StashInfo } from "../../../preload/index";
-import { RefGroup, groupRefs, pickPrimaryRefGroup } from "../../lib/refs";
+import { type RefGroup, groupRefs, pickPrimaryRefGroup } from "../../lib/refs";
 import {
   DEFAULT_REF_VISIBILITY,
-  RefVisibility,
+  type RefVisibility,
   filterRefGroups,
   refsColumnHidden,
 } from "../../lib/refFilter";

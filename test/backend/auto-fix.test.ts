@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { GitService, classifyPullError, parseOverwrittenFiles } from '../../src/main/git-service'
-import simpleGit, { SimpleGit } from 'simple-git'
+import simpleGit, { type SimpleGit } from 'simple-git'
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'

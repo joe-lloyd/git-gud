@@ -41,7 +41,8 @@ export const MachinesScreen: React.FC<NativeStackScreenProps<RootStack, 'Machine
   // every time it comes back into view: a scope granted on the host shows up
   // as soon as you step back out, not only after a restart. The count covers
   // the stored list arriving; what a check learns must not start another.
-  useFocusEffect(useCallback(() => { refresh() }, [refresh, machines.length])) // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the count stands for the stored list arriving, and refresh reads the list from a ref
+  useFocusEffect(useCallback(() => { refresh() }, [refresh, machines.length]))
 
   return (
     <Screen>

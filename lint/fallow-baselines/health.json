@@ -1,0 +1,938 @@
+{
+  "version": 4,
+  "health": {
+    "settings": {
+      "mode": "identity",
+      "production": false,
+      "type_aware": false,
+      "thresholds": {
+        "max_cyclomatic": 20,
+        "max_cognitive": 12,
+        "max_crap": 30.0,
+        "max_file_lines": 0,
+        "max_unit_size": 60,
+        "cyclomatic_policy": "standard",
+        "threshold_overrides": [],
+        "ignore": [],
+        "crap_coverage": "estimate",
+        "inline_threshold_overrides": true
+      }
+    },
+    "identity_finding_counts": {
+      "apps/companion/src/apkRelease.ts\u0000compareVersions": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/net/lanes.ts\u0000assignLanes": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/screens/MachinesScreen.tsx\u0000<arrow>": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/screens/PullFilesScreen.tsx\u0000FilePage": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/screens/PullFilesScreen.tsx\u0000PullFilesScreen": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/screens/PullScreen.tsx\u0000PullScreen": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/screens/RepoScreen.tsx\u0000RepoScreen": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/screens/RepoScreen.tsx\u0000onPress": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/ui/DiffView.tsx\u0000Row": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/ui/Graph.tsx\u0000CommitDrawer": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/ui/diffRows.ts\u0000diffRows": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/ui/highlight.ts\u0000tokenize": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "apps/companion/src/ui/mdParse.ts\u0000parseMarkdown": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "packages/peer-protocol/src/forge.ts\u0000parseBotComment": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "packages/peer-protocol/src/forge.ts\u0000parseFileChunk": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/headless/config.ts\u0000pick": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/headless/config.ts\u0000stripJsonComments": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/headless/config.ts\u0000validate": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/headless/control.ts\u0000sock.on(\"data\")": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/headless/daemon.ts\u0000<arrow>": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/headless/daemon.ts\u0000addresses": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/headless/daemon.ts\u0000loadForgeConfigs": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/headless/main.ts\u0000main": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/main/gerrit-utils.ts\u0000buildChangeRefFetchSpecs": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/gerrit-utils.ts\u0000cookieHeaderForHost": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/gerrit-utils.ts\u0000detectGerrit": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/gerrit-utils.ts\u0000mapGerritChange": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000classifyGitArgs": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000conflictStateFrom": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000getConflictFile": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000getLog": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000getWorktrees": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000parseRawLog": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000runAutoFix": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/main/git-service.ts\u0000runDragAction": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/index.ts\u0000localRepoAllowList": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/main/peer-client.ts\u0000call": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/peer-client.ts\u0000rpc": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/peer-server.ts\u0000handle": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/main/peer-server.ts\u0000handlePair": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/main/peer-server.ts\u0000handleRpc": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/main/peer-service.ts\u0000pairPayload": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/main/peer-service.ts\u0000pairingQr": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/peer-store.ts\u0000touchKnown": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/qr.ts\u0000buildCodewords": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/main/qr.ts\u0000encodeQr": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/main/qr.ts\u0000finderLike": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/qr.ts\u0000penalty": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/qr.ts\u0000renderQrAscii": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/main/update-channel.ts\u0000compareVersions": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/relay/main.ts\u0000main": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/relay/main.ts\u0000parseClientHelloSni": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/App.tsx\u0000App": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/App.tsx\u0000openRepoLocationMenu": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/CommitDetail/CommitDetail.tsx\u0000<arrow>": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/CommitDetail/CommitDetail.tsx\u0000handleKeyDown": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/ConflictEditor/ConflictEditor.tsx\u0000<arrow>": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/ConflictEditor/ConflictEditor.tsx\u0000ConflictEditor": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/ConflictPanel/ConflictPanel.tsx\u0000ConflictPanel": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/ConsoleDock/ConsoleDock.tsx\u0000ActivityEntry": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/ConsoleDock/ConsoleDock.tsx\u0000onKeyDown": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/DiffViewer/DiffViewer.tsx\u0000<arrow>": {
+        "complexity_critical": {
+          "count": 2
+        }
+      },
+      "src/renderer/components/DiffViewer/DiffViewer.tsx\u0000DiffViewer": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/DiffViewer/DiffViewer.tsx\u0000wordDiffLines": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/GitHub/GitHubPanel.tsx\u0000HostedSection": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Graph/GraphCanvas.tsx\u0000draw": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Graph/GraphView.tsx\u0000RefPill": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Graph/GraphView.tsx\u0000draw": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Graph/GraphView.tsx\u0000handleKeyDown": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Graph/graphLayout.ts\u0000<arrow>": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Graph/graphLayout.ts\u0000buildGraphLayout": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/MultiSelectDetail/MultiSelectDetail.tsx\u0000MultiSelectDetail": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Patch/PatchPanel.tsx\u0000PatchPanel": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Peers/PeerModal.tsx\u0000PeerDetail": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Peers/PeerModal.tsx\u0000PeersSection": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Search/SearchBar.tsx\u0000SearchBar": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Sidebar/Sidebar.tsx\u0000Sidebar": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/TabBar/TabBar.tsx\u0000<arrow>": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/Toolbar/Toolbar.tsx\u0000Toolbar": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/WorkingTree/WorkingTree.tsx\u0000WorkingTree": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/renderer/components/WorkingTree/WorkingTree.tsx\u0000doDiscard": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/hooks/useGerrit.ts\u0000refreshChanges": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/hooks/useGitRepo.ts\u0000<arrow>": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/hooks/useGitRepo.ts\u0000refresh": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/renderer/lib/autoFix.ts\u0000reportAutoFix": {
+        "complexity_critical": {
+          "count": 1
+        }
+      },
+      "src/renderer/lib/conflictDiff.ts\u0000classifyResolved": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/lib/conflictDiff.ts\u0000lcsFlags": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/lib/conflictDiff.ts\u0000markRanges": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      },
+      "src/renderer/lib/refs.ts\u0000groupRefs": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "test/backend/forge.test.ts\u0000<arrow>": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "test/backend/qr.test.ts\u0000<arrow>": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      }
+    },
+    "anchors": {
+      "apps/companion/src/apkRelease.ts\u0000compareVersions": {
+        "cyclomatic": 14,
+        "cognitive": 18,
+        "lines": 23
+      },
+      "apps/companion/src/net/lanes.ts\u0000assignLanes": {
+        "cyclomatic": 19,
+        "cognitive": 34,
+        "lines": 29
+      },
+      "apps/companion/src/screens/MachinesScreen.tsx\u0000<arrow>": {
+        "cyclomatic": 22,
+        "cognitive": 17,
+        "lines": 20
+      },
+      "apps/companion/src/screens/PullFilesScreen.tsx\u0000FilePage": {
+        "cyclomatic": 13,
+        "cognitive": 13,
+        "lines": 29
+      },
+      "apps/companion/src/screens/PullFilesScreen.tsx\u0000PullFilesScreen": {
+        "cyclomatic": 14,
+        "cognitive": 16,
+        "lines": 114
+      },
+      "apps/companion/src/screens/PullScreen.tsx\u0000PullScreen": {
+        "cyclomatic": 21,
+        "cognitive": 24,
+        "lines": 124
+      },
+      "apps/companion/src/screens/RepoScreen.tsx\u0000RepoScreen": {
+        "cyclomatic": 31,
+        "cognitive": 25,
+        "lines": 122
+      },
+      "apps/companion/src/screens/RepoScreen.tsx\u0000onPress": {
+        "cyclomatic": 17,
+        "cognitive": 25,
+        "lines": 16
+      },
+      "apps/companion/src/ui/DiffView.tsx\u0000Row": {
+        "cyclomatic": 12,
+        "cognitive": 14,
+        "lines": 16
+      },
+      "apps/companion/src/ui/Graph.tsx\u0000CommitDrawer": {
+        "cyclomatic": 19,
+        "cognitive": 22,
+        "lines": 54
+      },
+      "apps/companion/src/ui/diffRows.ts\u0000diffRows": {
+        "cyclomatic": 15,
+        "cognitive": 32,
+        "lines": 22
+      },
+      "apps/companion/src/ui/highlight.ts\u0000tokenize": {
+        "cyclomatic": 48,
+        "cognitive": 63,
+        "lines": 39
+      },
+      "apps/companion/src/ui/mdParse.ts\u0000parseMarkdown": {
+        "cyclomatic": 18,
+        "cognitive": 41,
+        "lines": 43
+      },
+      "packages/peer-protocol/src/forge.ts\u0000parseBotComment": {
+        "cyclomatic": 13,
+        "cognitive": 16,
+        "lines": 22
+      },
+      "packages/peer-protocol/src/forge.ts\u0000parseFileChunk": {
+        "cyclomatic": 33,
+        "cognitive": 45,
+        "lines": 36
+      },
+      "src/headless/config.ts\u0000pick": {
+        "cyclomatic": 22,
+        "cognitive": 22,
+        "lines": 30
+      },
+      "src/headless/config.ts\u0000stripJsonComments": {
+        "cyclomatic": 16,
+        "cognitive": 27,
+        "lines": 22
+      },
+      "src/headless/config.ts\u0000validate": {
+        "cyclomatic": 21,
+        "cognitive": 23,
+        "lines": 16
+      },
+      "src/headless/control.ts\u0000sock.on(\"data\")": {
+        "cyclomatic": 8,
+        "cognitive": 13,
+        "lines": 18
+      },
+      "src/headless/daemon.ts\u0000<arrow>": {
+        "cyclomatic": 21,
+        "cognitive": 14,
+        "lines": 41
+      },
+      "src/headless/daemon.ts\u0000addresses": {
+        "cyclomatic": 9,
+        "cognitive": 15,
+        "lines": 7
+      },
+      "src/headless/daemon.ts\u0000loadForgeConfigs": {
+        "cyclomatic": 11,
+        "cognitive": 22,
+        "lines": 25
+      },
+      "src/headless/main.ts\u0000main": {
+        "cyclomatic": 62,
+        "cognitive": 88,
+        "lines": 119
+      },
+      "src/main/gerrit-utils.ts\u0000buildChangeRefFetchSpecs": {
+        "cyclomatic": 11,
+        "cognitive": 15,
+        "lines": 14
+      },
+      "src/main/gerrit-utils.ts\u0000cookieHeaderForHost": {
+        "cyclomatic": 13,
+        "cognitive": 16,
+        "lines": 24
+      },
+      "src/main/gerrit-utils.ts\u0000detectGerrit": {
+        "cyclomatic": 17,
+        "cognitive": 17,
+        "lines": 62
+      },
+      "src/main/gerrit-utils.ts\u0000mapGerritChange": {
+        "cyclomatic": 22,
+        "cognitive": 13,
+        "lines": 26
+      },
+      "src/main/git-service.ts\u0000classifyGitArgs": {
+        "cyclomatic": 27,
+        "cognitive": 28,
+        "lines": 23
+      },
+      "src/main/git-service.ts\u0000conflictStateFrom": {
+        "cyclomatic": 15,
+        "cognitive": 22,
+        "lines": 23
+      },
+      "src/main/git-service.ts\u0000getConflictFile": {
+        "cyclomatic": 10,
+        "cognitive": 17,
+        "lines": 50
+      },
+      "src/main/git-service.ts\u0000getLog": {
+        "cyclomatic": 12,
+        "cognitive": 16,
+        "lines": 64
+      },
+      "src/main/git-service.ts\u0000getWorktrees": {
+        "cyclomatic": 10,
+        "cognitive": 19,
+        "lines": 25
+      },
+      "src/main/git-service.ts\u0000parseRawLog": {
+        "cyclomatic": 27,
+        "cognitive": 35,
+        "lines": 65
+      },
+      "src/main/git-service.ts\u0000runAutoFix": {
+        "cyclomatic": 28,
+        "cognitive": 71,
+        "lines": 104
+      },
+      "src/main/git-service.ts\u0000runDragAction": {
+        "cyclomatic": 13,
+        "cognitive": 19,
+        "lines": 60
+      },
+      "src/main/index.ts\u0000localRepoAllowList": {
+        "cyclomatic": 9,
+        "cognitive": 13,
+        "lines": 15
+      },
+      "src/main/peer-client.ts\u0000call": {
+        "cyclomatic": 13,
+        "cognitive": 13,
+        "lines": 47
+      },
+      "src/main/peer-client.ts\u0000rpc": {
+        "cyclomatic": 12,
+        "cognitive": 14,
+        "lines": 32
+      },
+      "src/main/peer-server.ts\u0000handle": {
+        "cyclomatic": 18,
+        "cognitive": 16,
+        "lines": 35
+      },
+      "src/main/peer-server.ts\u0000handlePair": {
+        "cyclomatic": 46,
+        "cognitive": 37,
+        "lines": 55
+      },
+      "src/main/peer-server.ts\u0000handleRpc": {
+        "cyclomatic": 58,
+        "cognitive": 66,
+        "lines": 78
+      },
+      "src/main/peer-service.ts\u0000pairPayload": {
+        "cyclomatic": 21,
+        "cognitive": 29,
+        "lines": 40
+      },
+      "src/main/peer-service.ts\u0000pairingQr": {
+        "cyclomatic": 11,
+        "cognitive": 13,
+        "lines": 16
+      },
+      "src/main/peer-store.ts\u0000touchKnown": {
+        "cyclomatic": 13,
+        "cognitive": 14,
+        "lines": 10
+      },
+      "src/main/qr.ts\u0000buildCodewords": {
+        "cyclomatic": 19,
+        "cognitive": 24,
+        "lines": 34
+      },
+      "src/main/qr.ts\u0000encodeQr": {
+        "cyclomatic": 32,
+        "cognitive": 59,
+        "lines": 73
+      },
+      "src/main/qr.ts\u0000finderLike": {
+        "cyclomatic": 10,
+        "cognitive": 19,
+        "lines": 9
+      },
+      "src/main/qr.ts\u0000penalty": {
+        "cyclomatic": 9,
+        "cognitive": 13,
+        "lines": 29
+      },
+      "src/main/qr.ts\u0000renderQrAscii": {
+        "cyclomatic": 7,
+        "cognitive": 16,
+        "lines": 15
+      },
+      "src/main/update-channel.ts\u0000compareVersions": {
+        "cyclomatic": 17,
+        "cognitive": 26,
+        "lines": 20
+      },
+      "src/relay/main.ts\u0000main": {
+        "cyclomatic": 14,
+        "cognitive": 15,
+        "lines": 26
+      },
+      "src/relay/main.ts\u0000parseClientHelloSni": {
+        "cyclomatic": 17,
+        "cognitive": 22,
+        "lines": 32
+      },
+      "src/renderer/App.tsx\u0000App": {
+        "cyclomatic": 105,
+        "cognitive": 135,
+        "lines": 1873
+      },
+      "src/renderer/App.tsx\u0000openRepoLocationMenu": {
+        "cyclomatic": 19,
+        "cognitive": 19,
+        "lines": 65
+      },
+      "src/renderer/components/CommitDetail/CommitDetail.tsx\u0000<arrow>": {
+        "cyclomatic": 16,
+        "cognitive": 25,
+        "lines": 17
+      },
+      "src/renderer/components/CommitDetail/CommitDetail.tsx\u0000handleKeyDown": {
+        "cyclomatic": 15,
+        "cognitive": 13,
+        "lines": 23
+      },
+      "src/renderer/components/ConflictEditor/ConflictEditor.tsx\u0000<arrow>": {
+        "cyclomatic": 20,
+        "cognitive": 24,
+        "lines": 40
+      },
+      "src/renderer/components/ConflictEditor/ConflictEditor.tsx\u0000ConflictEditor": {
+        "cyclomatic": 17,
+        "cognitive": 14,
+        "lines": 432
+      },
+      "src/renderer/components/ConflictPanel/ConflictPanel.tsx\u0000ConflictPanel": {
+        "cyclomatic": 25,
+        "cognitive": 36,
+        "lines": 217
+      },
+      "src/renderer/components/ConsoleDock/ConsoleDock.tsx\u0000ActivityEntry": {
+        "cyclomatic": 12,
+        "cognitive": 14,
+        "lines": 21
+      },
+      "src/renderer/components/ConsoleDock/ConsoleDock.tsx\u0000onKeyDown": {
+        "cyclomatic": 10,
+        "cognitive": 14,
+        "lines": 16
+      },
+      "src/renderer/components/DiffViewer/DiffViewer.tsx\u0000<arrow>": {
+        "cyclomatic": 29,
+        "cognitive": 32,
+        "lines": 89
+      },
+      "src/renderer/components/DiffViewer/DiffViewer.tsx\u0000DiffViewer": {
+        "cyclomatic": 45,
+        "cognitive": 45,
+        "lines": 773
+      },
+      "src/renderer/components/DiffViewer/DiffViewer.tsx\u0000wordDiffLines": {
+        "cyclomatic": 13,
+        "cognitive": 19,
+        "lines": 38
+      },
+      "src/renderer/components/GitHub/GitHubPanel.tsx\u0000HostedSection": {
+        "cyclomatic": 10,
+        "cognitive": 13,
+        "lines": 134
+      },
+      "src/renderer/components/Graph/GraphCanvas.tsx\u0000draw": {
+        "cyclomatic": 21,
+        "cognitive": 39,
+        "lines": 152
+      },
+      "src/renderer/components/Graph/GraphView.tsx\u0000RefPill": {
+        "cyclomatic": 42,
+        "cognitive": 53,
+        "lines": 144
+      },
+      "src/renderer/components/Graph/GraphView.tsx\u0000draw": {
+        "cyclomatic": 35,
+        "cognitive": 62,
+        "lines": 165
+      },
+      "src/renderer/components/Graph/GraphView.tsx\u0000handleKeyDown": {
+        "cyclomatic": 18,
+        "cognitive": 18,
+        "lines": 21
+      },
+      "src/renderer/components/Graph/graphLayout.ts\u0000<arrow>": {
+        "cyclomatic": 10,
+        "cognitive": 13,
+        "lines": 31
+      },
+      "src/renderer/components/Graph/graphLayout.ts\u0000buildGraphLayout": {
+        "cyclomatic": 9,
+        "cognitive": 16,
+        "lines": 146
+      },
+      "src/renderer/components/MultiSelectDetail/MultiSelectDetail.tsx\u0000MultiSelectDetail": {
+        "cyclomatic": 14,
+        "cognitive": 13,
+        "lines": 76
+      },
+      "src/renderer/components/Patch/PatchPanel.tsx\u0000PatchPanel": {
+        "cyclomatic": 17,
+        "cognitive": 26,
+        "lines": 173
+      },
+      "src/renderer/components/Peers/PeerModal.tsx\u0000PeerDetail": {
+        "cyclomatic": 23,
+        "cognitive": 17,
+        "lines": 87
+      },
+      "src/renderer/components/Peers/PeerModal.tsx\u0000PeersSection": {
+        "cyclomatic": 34,
+        "cognitive": 23,
+        "lines": 171
+      },
+      "src/renderer/components/Search/SearchBar.tsx\u0000SearchBar": {
+        "cyclomatic": 27,
+        "cognitive": 16,
+        "lines": 142
+      },
+      "src/renderer/components/Sidebar/Sidebar.tsx\u0000Sidebar": {
+        "cyclomatic": 13,
+        "cognitive": 15,
+        "lines": 210
+      },
+      "src/renderer/components/TabBar/TabBar.tsx\u0000<arrow>": {
+        "cyclomatic": 14,
+        "cognitive": 15,
+        "lines": 48
+      },
+      "src/renderer/components/Toolbar/Toolbar.tsx\u0000Toolbar": {
+        "cyclomatic": 16,
+        "cognitive": 13,
+        "lines": 202
+      },
+      "src/renderer/components/WorkingTree/WorkingTree.tsx\u0000WorkingTree": {
+        "cyclomatic": 46,
+        "cognitive": 38,
+        "lines": 465
+      },
+      "src/renderer/components/WorkingTree/WorkingTree.tsx\u0000doDiscard": {
+        "cyclomatic": 13,
+        "cognitive": 15,
+        "lines": 25
+      },
+      "src/renderer/hooks/useGerrit.ts\u0000refreshChanges": {
+        "cyclomatic": 13,
+        "cognitive": 14,
+        "lines": 49
+      },
+      "src/renderer/hooks/useGitRepo.ts\u0000<arrow>": {
+        "cyclomatic": 13,
+        "cognitive": 14,
+        "lines": 43
+      },
+      "src/renderer/hooks/useGitRepo.ts\u0000refresh": {
+        "cyclomatic": 16,
+        "cognitive": 18,
+        "lines": 50
+      },
+      "src/renderer/lib/autoFix.ts\u0000reportAutoFix": {
+        "cyclomatic": 15,
+        "cognitive": 15,
+        "lines": 31
+      },
+      "src/renderer/lib/conflictDiff.ts\u0000classifyResolved": {
+        "cyclomatic": 7,
+        "cognitive": 14,
+        "lines": 26
+      },
+      "src/renderer/lib/conflictDiff.ts\u0000lcsFlags": {
+        "cyclomatic": 11,
+        "cognitive": 14,
+        "lines": 23
+      },
+      "src/renderer/lib/conflictDiff.ts\u0000markRanges": {
+        "cyclomatic": 8,
+        "cognitive": 13,
+        "lines": 42
+      },
+      "src/renderer/lib/refs.ts\u0000groupRefs": {
+        "cyclomatic": 19,
+        "cognitive": 36,
+        "lines": 133
+      },
+      "test/backend/forge.test.ts\u0000<arrow>": {
+        "cyclomatic": 18,
+        "cognitive": 19,
+        "lines": 38
+      },
+      "test/backend/qr.test.ts\u0000<arrow>": {
+        "cyclomatic": 6,
+        "cognitive": 15,
+        "lines": 14
+      }
+    },
+    "runtime_coverage_findings": [],
+    "target_keys": []
+  }
+}
